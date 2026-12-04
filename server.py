@@ -248,3 +248,360 @@ def telegram_bot_poller():
                     )
         except Exception:
             time.sleep(5)
+
+import inspect
+import random
+import threading
+import urllib.parse
+
+
+def _call_compat(fn, **kwargs):
+    sig = inspect.signature(fn)
+    params = sig.parameters
+    has_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    accepted = {k: v for k, v in kwargs.items() if has_kw or k in params}
+    return fn(**accepted)
+
+
+def _new_room_id() -> str:
+    for _ in range(50):
+        rid = str(random.randint(1000, 9999))
+        if rid not in ROOMS:
+            return rid
+    return str(int(time.time()) % 10000)
+
+
+
+import base64
+import io
+import zipfile
+import xml.etree.ElementTree as ET
+
+def _extract_uploaded_text(filename: str, b64_data: str, raw_text: str = "") -> str:
+    extracted = (raw_text or "").strip()
+    if b64_data:
+        try:
+            if "," in b64_data:
+                b64_data = b64_data.split(",", 1)[1]
+            blob = base64.b64decode(b64_data)
+            fname = (filename or "").lower()
+            if fname.endswith(".docx"):
+                with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+                    xml_bytes = zf.read("word/document.xml")
+                tree = ET.fromstring(xml_bytes)
+                parts = [el.text for el in tree.iter() if el.text]
+                extracted = (" ".join(parts) + "\n" + extracted).strip()
+            elif fname.endswith(".pdf"):
+                try:
+                    import pypdf
+                    reader = pypdf.PdfReader(io.BytesIO(blob))
+                    pdf_txt = "\n".join(p.extract_text() or "" for p in reader.pages)
+                    extracted = (pdf_txt + "\n" + extracted).strip()
+                except Exception:
+                    txt_guess = re.findall(rb"[A-Za-z0-9\u0400-\u04FF\s.,;:!?()\-]{6,}", blob)
+                    extracted = (" ".join(x.decode("utf-8", errors="ignore") for x in txt_guess) + "\n" + extracted).strip()
+            else:
+                extracted = (blob.decode("utf-8", errors="ignore") + "\n" + extracted).strip()
+        except Exception:
+            pass
+    return extracted[:14000]
+
+
+class QuizHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def _send_json(self, data: dict, status: int = 200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_bytes(self, body: bytes, content_type: str, status: int = 200, filename: str = ""):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", 0))
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        return json.loads(raw) if raw.strip() else {}
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        room_id = (qs.get("room") or ["6578"])[0]
+
+        if path in ("/", "/index.html"):
+            idx_path = os.path.join(BASE_DIR, "index.html")
+            if os.path.exists(idx_path):
+                with open(idx_path, "rb") as f:
+                    return self._send_bytes(f.read(), "text/html; charset=utf-8")
+            return self._send_json({"ok": False, "error": "index.html topilmadi"}, 404)
+
+        if path.startswith("/assets/"):
+            rel = path[len("/assets/"):].lstrip("/")
+            if ".." in rel:
+                return self._send_json({"ok": False, "error": "Ruxsat yo'q"}, 403)
+            fpath = os.path.join(BASE_DIR, "assets", rel)
+            if not os.path.isfile(fpath):
+                return self._send_json({"ok": False, "error": "Fayl topilmadi"}, 404)
+            ctype = "text/css; charset=utf-8" if fpath.endswith(".css") else (
+                "application/javascript; charset=utf-8" if fpath.endswith(".js") else "application/octet-stream"
+            )
+            with open(fpath, "rb") as f:
+                return self._send_bytes(f.read(), ctype)
+
+        if path == "/api/bootstrap":
+            return self._send_json({
+                "ok": True,
+                "settings": get_settings(),
+                "ai_status": get_ai_status(),
+                "dashboard": get_dashboard_summary(),
+                "state": get_room(room_id),
+            })
+
+        if path == "/api/library":
+            itype = (qs.get("type") or [""])[0]
+            return self._send_json({"ok": True, "items": list_library(itype)})
+
+        if path == "/api/results":
+            return self._send_json({"ok": True, "items": list_results()})
+
+        if path == "/api/export_pptx":
+            room = get_room(room_id)
+            slides = room.get("slides_deck") or []
+            if not slides:
+                return self._send_json({"ok": False, "error": "Slaydlar hali yaratilmagan"}, 400)
+            topic = room.get("slides_topic") or room.get("topic") or "Jeo_Quiz_Taqdimot"
+            pptx_data = build_pptx_bytes(slides, topic=topic)
+            return self._send_bytes(
+                pptx_data,
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                filename="Jeo_Quiz_Taqdimot.pptx",
+            )
+
+        if path == "/api/export_pdf":
+            room = get_room(room_id)
+            slides = room.get("slides_deck") or []
+            if not slides:
+                return self._send_json({"ok": False, "error": "Slaydlar hali yaratilmagan"}, 400)
+            topic = room.get("slides_topic") or room.get("topic") or "Jeo Quiz Taqdimot"
+            html_bytes = build_slides_print_html(slides, topic=topic)
+            return self._send_bytes(html_bytes, "text/html; charset=utf-8")
+
+        if path == "/api/export_test":
+            room = get_room(room_id)
+            qs_list = (room.get("data") or {}).get("questions") or []
+            lines = [f"Mavzu: {room.get('topic', 'Test')}\n" + "=" * 40]
+            for i, q in enumerate(qs_list, 1):
+                lines.append(f"\n{i}. {q.get('q', '')}")
+                for oi, opt in enumerate(q.get("options") or []):
+                    lines.append(f"   {chr(65 + oi)}) {opt}")
+                ans = q.get("answer")
+                if isinstance(ans, int) and isinstance(q.get("options"), list) and 0 <= ans < len(q["options"]):
+                    ans = q["options"][ans]
+                lines.append(f"   Javob: {ans}")
+            return self._send_bytes("\n".join(lines).encode("utf-8"), "text/plain; charset=utf-8", filename="Jeo_Quiz_Test.txt")
+
+        return self._send_json({"ok": False, "error": "Topilmadi"}, 404)
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            body = self._read_json_body()
+        except Exception:
+            return self._send_json({"ok": False, "error": "Noto'g'ri JSON"}, 400)
+
+        room_id = str(body.get("room") or "6578")
+
+        if path == "/api/action":
+            act = body.get("action")
+            if act == "create_room":
+                nid = _new_room_id()
+                st = get_room(nid)
+                return self._send_json({"ok": True, "room_id": nid, "state": st})
+
+            room = get_room(room_id)
+            if act == "set_mode":
+                m = body.get("mode", "jeopardy")
+                if m in VALID_MODES:
+                    room["mode"] = m
+            elif act == "set_teams":
+                names = [str(n).strip() for n in (body.get("teams") or []) if str(n).strip()]
+                if names:
+                    room["teams"] = [{"name": n, "score": 0} for n in names]
+            elif act == "update_score":
+                idx = int(body.get("team_idx", -1))
+                delta = int(body.get("delta", 0))
+                if 0 <= idx < len(room.get("teams", [])):
+                    room["teams"][idx]["score"] += delta
+            elif act == "select_jeopardy":
+                c_idx = int(body.get("cat_idx", 0))
+                q_idx = int(body.get("q_idx", 0))
+                cats = (room.get("data") or {}).get("categories") or []
+                if 0 <= c_idx < len(cats) and 0 <= q_idx < len(cats[c_idx].get("questions") or []):
+                    cats[c_idx]["questions"][q_idx]["used"] = True
+                    room["active"] = {"cat_idx": c_idx, "q_idx": q_idx, "q_index": 0, "show_answer": False}
+            elif act == "show_answer":
+                room.setdefault("active", {})["show_answer"] = bool(body.get("value", True))
+            elif act == "close_modal":
+                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": room.get("active", {}).get("q_index", 0), "show_answer": False}
+            elif act == "nav_index":
+                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": int(body.get("index", 0)), "show_answer": False}
+            elif act == "load_quiz_data":
+                room["mode"] = body.get("mode", room.get("mode", "jeopardy"))
+                room["topic"] = body.get("topic", room.get("topic", ""))
+                room["data"] = body.get("data") or {}
+                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": 0, "show_answer": False}
+            return self._send_json({"ok": True, "state": room})
+
+        if path == "/api/generate_quiz":
+            try:
+                raw = _call_compat(
+                    generate_quiz_content,
+                    mode=body.get("mode", "classic_test"),
+                    topic=(
+                        f"{body.get('topic', 'Yuklangan material')}\n\n"
+                        f"QUYIDAGI MANBA MATNI ASOSIDA SAVOLLAR TUZ (faqat shu matndagi faktlardan foydalan):\n"
+                        f"{_extract_uploaded_text(body.get('file_name', ''), body.get('file_b64', ''), body.get('source_text', ''))}"
+                    ) if (body.get("file_b64") or body.get("source_text")) else body.get("topic", "Umumiy bilimlar"),
+                    count=int(body.get("count", 10)),
+                    difficulty=body.get("difficulty", "orta"),
+                    language=body.get("language", "uz"),
+                    lang=body.get("language", "uz"),
+                )
+                if isinstance(raw, tuple):
+                    data, provider = raw[0], (raw[1] if len(raw) > 1 else "AI")
+                elif isinstance(raw, dict) and "ok" in raw:
+                    if not raw.get("ok"):
+                        return self._send_json(raw, 400)
+                    data, provider = raw.get("data", raw), raw.get("provider", "AI")
+                else:
+                    data = raw
+                    provider = (get_ai_status().get("stats") or {}).get("last_provider") or "AI"
+                return self._send_json({"ok": True, "data": data, "provider": provider})
+            except Exception as e:
+                return self._send_json({"ok": False, "error": str(e)}, 500)
+
+        if path == "/api/generate_slides":
+            try:
+                base_topic = body.get("topic", "Taqdimot")
+                src_txt = _extract_uploaded_text(body.get("file_name", ""), body.get("file_b64", ""), body.get("source_text", ""))
+                topic = (
+                    f"{base_topic}\n\n"
+                    f"QUYIDAGI MANBA MATNI ASOSIDA SLAYDLAR TUZ:\n{src_txt}"
+                ) if src_txt else base_topic
+                scount = int(body.get("slide_count", 8))
+                lang = body.get("language", "uz")
+                raw = _call_compat(
+                    generate_slides_content,
+                    topic=topic,
+                    slide_count=scount,
+                    count=scount,
+                    num_slides=scount,
+                    language=lang,
+                    lang=lang,
+                    audience=body.get("audience", "talabalar"),
+                    purpose=body.get("purpose", "ma'ruza"),
+                )
+                if isinstance(raw, tuple):
+                    slides, provider = raw[0], (raw[1] if len(raw) > 1 else "AI")
+                elif isinstance(raw, dict) and "ok" in raw:
+                    if not raw.get("ok"):
+                        return self._send_json(raw, 400)
+                    slides = raw.get("slides") or raw.get("data") or []
+                    provider = raw.get("provider", "AI")
+                elif isinstance(raw, dict):
+                    slides = raw.get("slides") or []
+                    provider = (get_ai_status().get("stats") or {}).get("last_provider") or "AI"
+                else:
+                    slides = raw or []
+                    provider = (get_ai_status().get("stats") or {}).get("last_provider") or "AI"
+
+                room = get_room(room_id)
+                room["slides_deck"] = slides
+                room["slides_topic"] = topic
+                return self._send_json({"ok": True, "slides": slides, "provider": provider})
+            except Exception as e:
+                return self._send_json({"ok": False, "error": str(e)}, 500)
+
+        if path == "/api/update_slides":
+            room = get_room(room_id)
+            room["slides_deck"] = body.get("slides") or []
+            room["slides_topic"] = body.get("topic") or room.get("slides_topic", "")
+            return self._send_json({"ok": True})
+
+        if path == "/api/library/save":
+            item = save_library_item(body)
+            return self._send_json({"ok": True, "item": item, "dashboard": get_dashboard_summary()})
+
+        if path == "/api/library/load_to_room":
+            item = get_library_item(str(body.get("id", "")))
+            if not item:
+                return self._send_json({"ok": False, "error": "Material topilmadi"}, 404)
+            room = get_room(room_id)
+            if item.get("item_type") == "slides":
+                room["slides_deck"] = (item.get("payload") or {}).get("slides") or []
+                room["slides_topic"] = item.get("topic") or item.get("title") or ""
+            else:
+                room["mode"] = item.get("mode") or "jeopardy"
+                room["topic"] = item.get("topic") or item.get("title") or ""
+                room["data"] = item.get("payload") or {}
+                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": 0, "show_answer": False}
+            return self._send_json({"ok": True, "item": item, "state": room})
+
+        if path == "/api/library/delete":
+            delete_library_item(str(body.get("id", "")))
+            return self._send_json({"ok": True, "dashboard": get_dashboard_summary()})
+
+        if path == "/api/results/save":
+            score = int(body.get("score", 0))
+            total = int(body.get("total", 0))
+            body["percentage"] = round((score / total) * 100) if total else 0
+            save_result(body)
+            return self._send_json({"ok": True, "dashboard": get_dashboard_summary()})
+
+        if path == "/api/settings/save":
+            st = update_settings(body)
+            return self._send_json({"ok": True, "settings": st})
+
+        if path == "/api/send_telegram":
+            chat_id = resolve_tg_chat_id((get_settings() or {}).get("tg_chat_id", ""))
+            if not chat_id:
+                return self._send_json({"ok": False, "error": "Telegram Chat ID sozlanmagan"}, 400)
+            room = get_room(room_id)
+            if body.get("send_type") == "pptx":
+                slides = room.get("slides_deck") or []
+                if not slides:
+                    return self._send_json({"ok": False, "error": "Slaydlar bo'sh"}, 400)
+                topic = room.get("slides_topic") or room.get("topic") or "Taqdimot"
+                pptx_bytes = build_pptx_bytes(slides, topic=topic)
+                res = tg_send_file(chat_id, "Jeo_Quiz_Taqdimot.pptx", pptx_bytes, caption=f"📽️ {topic}")
+                return self._send_json({"ok": bool(res.get("ok")), "error": res.get("description", "")})
+            url = f"https://jeopardy-viym.onrender.com/?room={room_id}"
+            res = tg_request("sendMessage", {"chat_id": chat_id, "text": f"🎮 Jeo Quiz xona #{room_id}\n🔗 {url}"})
+            return self._send_json({"ok": bool(res.get("ok")), "error": res.get("description", "")})
+
+        return self._send_json({"ok": False, "error": "Noma'lum yo'nalish"}, 404)
+
+
+def run_server():
+    if TELEGRAM_BOT_TOKEN:
+        threading.Thread(target=telegram_bot_poller, daemon=True).start()
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), QuizHandler)
+    print(f"Jeo Quiz EdTech server {PORT}-portda ishga tushdi...", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    run_server()

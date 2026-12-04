@@ -1162,3 +1162,50 @@ document.addEventListener("DOMContentLoaded", () => {
 
   bootstrap();
 });
+
+
+// === FAYL YUKLASH VA MATNDAN SAVOL/SLAYD TUZISH (v4) ===
+function readFileAsBase64(file) {
+  return new Promise((resolve) => {
+    if (!file) return resolve("");
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+(function patchApiPostForFiles() {
+  const origApiPost = window.apiPost;
+  if (typeof origApiPost !== "function" || origApiPost._filePatched) return;
+  window.apiPost = async function(url, body) {
+    const payload = { ...(body || {}) };
+    if (url === "/api/generate_quiz") {
+      const fInp = document.getElementById("quiz-source-file");
+      const tInp = document.getElementById("quiz-source-text");
+      const file = fInp && fInp.files && fInp.files[0];
+      if (file) {
+        payload.file_name = file.name;
+        payload.file_b64 = await readFileAsBase64(file);
+      }
+      if (tInp && tInp.value.trim()) {
+        payload.source_text = tInp.value.trim();
+      }
+      if (!payload.topic && file) payload.topic = file.name.replace(/\.[^.]+$/, "");
+    } else if (url === "/api/generate_slides") {
+      const fInp = document.getElementById("slide-source-file");
+      const tInp = document.getElementById("slide-source-text");
+      const file = fInp && fInp.files && fInp.files[0];
+      if (file) {
+        payload.file_name = file.name;
+        payload.file_b64 = await readFileAsBase64(file);
+      }
+      if (tInp && tInp.value.trim()) {
+        payload.source_text = tInp.value.trim();
+      }
+      if (!payload.topic && file) payload.topic = file.name.replace(/\.[^.]+$/, "");
+    }
+    return origApiPost(url, payload);
+  };
+  window.apiPost._filePatched = true;
+})();
