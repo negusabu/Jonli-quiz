@@ -1,0 +1,1164 @@
+const urlParams = new URLSearchParams(window.location.search);
+
+const APP = {
+  roomId: urlParams.get("room") || "6578",
+  activeTab: "dashboard",
+  settings: {},
+  aiStatus: {},
+  dashboard: {},
+  roomState: null,
+  generatedQuiz: null,
+  slidesDeck: [],
+  slidesTopic: "",
+  slideIdx: 0,
+  solo: {
+    active: false,
+    format: "classic_test",
+    topic: "",
+    difficulty: "orta",
+    questions: [],
+    categories: [],
+    idx: 0,
+    score: 0,
+    total: 0,
+    answered: 0,
+    mistakes: [],
+  },
+};
+
+const TAB_TITLES = {
+  dashboard: "Dashboard",
+  live: "Jonli o‘yin arenasi",
+  solo: "Mustaqil o‘yin",
+  "ai-quiz": "AI Quiz Studio",
+  slides: "AI Taqdimotlar Studiyasi",
+  library: "Savollar va Taqdimotlar Kutubxonasi",
+  results: "Natijalar va Statistika",
+  settings: "Platforma Sozlamalari",
+};
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function apiGet(url) {
+  const res = await fetch(url);
+  return await res.json();
+}
+
+async function apiPost(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return await res.json();
+}
+
+function showAlert(elId, msg, type = "info") {
+  const el = $(elId);
+  if (!el) return;
+  if (!msg) {
+    el.className = "alert hidden";
+    el.textContent = "";
+    return;
+  }
+  el.className = `alert ${type}`;
+  el.textContent = msg;
+}
+
+function applyTheme(theme) {
+  const t = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", t);
+  if ($("set-theme")) $("set-theme").value = t;
+}
+
+function switchTab(tab) {
+  APP.activeTab = tab;
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  });
+  document.querySelectorAll(".tab-section").forEach((sec) => {
+    sec.classList.toggle("active", sec.id === `sec-${tab}`);
+  });
+  $("topbar-title").textContent = TAB_TITLES[tab] || "Jeo Quiz";
+  $("sidebar").classList.remove("open");
+
+  if (tab === "library") loadLibrary();
+  if (tab === "results") loadResults();
+  if (tab === "live") renderLiveArena();
+}
+
+async function bootstrap() {
+  try {
+    const data = await apiGet(`/api/bootstrap?room=${encodeURIComponent(APP.roomId)}`);
+    if (!data.ok) return;
+    APP.settings = data.settings || {};
+    APP.aiStatus = data.ai_status || {};
+    APP.dashboard = data.dashboard || {};
+    APP.roomState = data.state || null;
+
+    applyTheme(APP.settings.theme || "light");
+    const uname = APP.settings.user_name || "Abubakr";
+    $("sidebar-user-name").textContent = uname;
+    $("sidebar-user-role").textContent = APP.settings.role || "EdTech Creator";
+    $("sidebar-avatar").textContent = uname.charAt(0).toUpperCase();
+    $("dash-welcome-name").textContent = uname;
+
+    $("topbar-room").textContent = `#${APP.roomId}`;
+    const aiBadge = $("topbar-ai-badge");
+    if (APP.aiStatus.any_active) {
+      const activeList = [
+        APP.aiStatus.gemini ? "Gemini" : "",
+        APP.aiStatus.openrouter ? "OpenRouter" : "",
+        APP.aiStatus.groq ? "Groq" : "",
+      ].filter(Boolean);
+      aiBadge.textContent = `AI Faol (${activeList.join(" + ")})`;
+      aiBadge.className = "pill ai-pill ok";
+    } else {
+      aiBadge.textContent = "AI kalit kiritilmagan";
+      aiBadge.className = "pill ai-pill warn";
+    }
+
+    if (APP.roomState && Array.isArray(APP.roomState.slides_deck) && APP.roomState.slides_deck.length) {
+      APP.slidesDeck = APP.roomState.slides_deck;
+      APP.slidesTopic = APP.roomState.slides_topic || APP.roomState.topic;
+    }
+
+    populateSettingsForm();
+    renderDashboard();
+    renderLiveArena();
+  } catch (e) {
+    console.error("Bootstrap xatosi:", e);
+  }
+}
+
+/* 1. DASHBOARD */
+function renderDashboard() {
+  const d = APP.dashboard || {};
+  $("stat-games").textContent = d.total_games ?? 0;
+  $("stat-avg").textContent = `${d.avg_percentage ?? 0}%`;
+  $("stat-quizzes").textContent = d.saved_quizzes ?? 0;
+  $("stat-slides").textContent = d.saved_slides ?? 0;
+
+  const resWrap = $("dash-recent-results");
+  const recRes = d.recent_results || [];
+  resWrap.innerHTML = recRes.length
+    ? recRes
+        .map(
+          (r) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">${esc(r.topic)}</div>
+          <div class="list-row-sub">${esc(r.player_name)} • ${r.score}/${r.total} to‘g‘ri</div>
+        </div>
+        <span class="badge-tag">${r.percentage}%</span>
+      </div>`
+        )
+        .join("")
+    : `<div class="list-row-sub">Hali yakunlangan o‘yinlar yo‘q. Mustaqil o‘yinni sinab ko‘ring!</div>`;
+
+  const libWrap = $("dash-recent-library");
+  const recLib = d.recent_library || [];
+  libWrap.innerHTML = recLib.length
+    ? recLib
+        .map(
+          (it) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">${it.item_type === "slides" ? "📽️" : "📝"} ${esc(it.title)}</div>
+          <div class="list-row-sub">Mavzu: ${esc(it.topic)}</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="openLibraryItem('${esc(it.id)}')">Ochish</button>
+      </div>`
+        )
+        .join("")
+    : `<div class="list-row-sub">Kutubxona bo‘sh.</div>`;
+}
+
+/* 2. JONLI O'YIN ARENASI */
+async function liveAction(payload) {
+  const res = await apiPost("/api/action", { room: APP.roomId, ...payload });
+  if (res.ok && res.state) {
+    APP.roomState = res.state;
+    renderLiveArena();
+  }
+  return res;
+}
+
+function renderLiveArena() {
+  const st = APP.roomState;
+  if (!st) return;
+
+  $("live-topic-label").textContent = st.topic || "Umumiy Bilimlar";
+  $("live-room-code").textContent = `#${st.room_id}`;
+  $("topbar-room").textContent = `#${st.room_id}`;
+
+  document.querySelectorAll("#live-mode-pills .mode-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mode === st.mode);
+  });
+
+  const teams = st.teams || [];
+  $("live-teams-grid").innerHTML = teams
+    .map(
+      (t, i) => `
+    <div class="team-box">
+      <div class="team-name">${esc(t.name)}</div>
+      <div class="team-score">${t.score}</div>
+      <div class="team-ctrls">
+        <button onclick="liveAction({action:'update_score', team_idx:${i}, delta:-100})">-100</button>
+        <button onclick="liveAction({action:'update_score', team_idx:${i}, delta:100})">+100</button>
+      </div>
+    </div>`
+    )
+    .join("");
+
+  const stage = $("live-stage");
+  const mode = st.mode || "jeopardy";
+
+  if (mode === "jeopardy" || mode === "auction") {
+    const cats = (st.data && st.data.categories) || [];
+    if (!cats.length) {
+      stage.innerHTML = `<div class="stage-card">Savollar topilmadi. AI Quiz bo‘limidan yangi savollar yarating.</div>`;
+      return;
+    }
+    const cols = cats.length;
+    let html = `<div class="jeopardy-grid" style="grid-template-columns:repeat(${cols}, 1fr)">`;
+    cats.forEach((c) => {
+      html += `<div class="j-cat-head">${esc(c.title)}</div>`;
+    });
+    const maxRows = Math.max(...cats.map((c) => (c.questions || []).length));
+    for (let r = 0; r < maxRows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const q = (cats[c].questions || [])[r];
+        if (!q) {
+          html += `<div class="j-cell used">—</div>`;
+        } else {
+          html += `<button class="j-cell ${q.used ? "used" : ""}" onclick="openJeopardyCell(${c}, ${r})">${q.points}</button>`;
+        }
+      }
+    }
+    html += `</div>`;
+    stage.innerHTML = html;
+
+    const act = st.active || {};
+    if (act.cat_idx !== null && act.q_idx !== null && cats[act.cat_idx]) {
+      const activeQ = (cats[act.cat_idx].questions || [])[act.q_idx];
+      if (activeQ) showLiveModal(activeQ, act.show_answer);
+    } else {
+      $("live-modal").classList.add("hidden");
+    }
+  } else {
+    $("live-modal").classList.add("hidden");
+    const questions = (st.data && st.data.questions) || [];
+    if (!questions.length) {
+      stage.innerHTML = `<div class="stage-card">Ushbu rejim uchun hali savol tuzilmagan. <b>AI Quiz</b> bo‘limiga o‘tib mavzu kiriting.</div>`;
+      return;
+    }
+    const idx = Math.min(st.active?.q_index || 0, questions.length - 1);
+    const q = questions[idx];
+    const showAns = Boolean(st.active?.show_answer);
+    const ansText =
+      typeof q.answer === "number" && Array.isArray(q.options)
+        ? q.options[q.answer]
+        : q.answer;
+
+    stage.innerHTML = `
+      <div class="stage-card">
+        <div class="panel-head">
+          <span class="badge-tag">Savol ${idx + 1} / ${questions.length}</span>
+          <div class="btn-row">
+            <button class="btn btn-outline btn-sm" onclick="liveAction({action:'nav_index', index:${Math.max(0, idx - 1)}})">◀ Oldingi</button>
+            <button class="btn btn-outline btn-sm" onclick="liveAction({action:'nav_index', index:${Math.min(questions.length - 1, idx + 1)}})">Keyingi ▶</button>
+          </div>
+        </div>
+        <h2 style="margin-bottom:14px">${esc(q.q)}</h2>
+        ${
+          Array.isArray(q.options)
+            ? q.options
+                .map((opt, oi) => {
+                  const isRight = oi === q.answer || opt === q.answer;
+                  const cls = showAns && isRight ? "opt-btn correct" : "opt-btn";
+                  return `<div class="${cls}">${String.fromCharCode(65 + oi)}) ${esc(opt)}</div>`;
+                })
+                .join("")
+            : ""
+        }
+        ${
+          showAns
+            ? `<div class="modal-answer-box">✔ To‘g‘ri javob: ${esc(ansText)} ${q.explanation ? `— ${esc(q.explanation)}` : ""}</div>`
+            : ""
+        }
+        <div class="form-actions">
+          <button class="btn btn-gold" onclick="liveAction({action:'show_answer', value:${!showAns}})">
+            ${showAns ? "🙈 Javobni yashirish" : "👁️ Javobni ko‘rsatish"}
+          </button>
+          <a class="btn btn-outline btn-sm" href="/api/export_test?room=${encodeURIComponent(APP.roomId)}" target="_blank">📥 Testni yuklab olish</a>
+        </div>
+      </div>`;
+  }
+}
+
+function openJeopardyCell(catIdx, qIdx) {
+  liveAction({ action: "select_jeopardy", cat_idx: catIdx, q_idx: qIdx });
+}
+
+function showLiveModal(q, showAnswer) {
+  $("live-modal").classList.remove("hidden");
+  $("modal-points-badge").textContent = `${q.points || 100} ball`;
+  $("modal-q-text").textContent = q.q || "";
+  const opts = q.options || [];
+  $("modal-options-grid").innerHTML = opts
+    .map((o, i) => {
+      const isRight = showAnswer && (o === q.answer || i === q.answer);
+      return `<div class="opt-btn ${isRight ? "correct" : ""}">${String.fromCharCode(65 + i)}) ${esc(o)}</div>`;
+    })
+    .join("");
+
+  const ansBox = $("modal-answer-box");
+  if (showAnswer) {
+    ansBox.classList.remove("hidden");
+    ansBox.textContent = `✔ To‘g‘ri javob: ${q.answer}${q.explanation ? " — " + q.explanation : ""}`;
+  } else {
+    ansBox.classList.add("hidden");
+  }
+
+  const pts = Number(q.points || 100);
+  const teams = (APP.roomState && APP.roomState.teams) || [];
+  $("modal-award-teams").innerHTML = teams
+    .map(
+      (t, i) =>
+        `<button class="btn btn-primary btn-sm" onclick="awardAndClose(${i}, ${pts})">+${pts} ${esc(t.name)}</button>`
+    )
+    .join("");
+}
+
+async function awardAndClose(teamIdx, pts) {
+  await liveAction({ action: "update_score", team_idx: teamIdx, delta: pts });
+  await liveAction({ action: "close_modal" });
+}
+
+/* 3. MUSTAQIL O'YIN (SOLO MODE) */
+async function startSoloGame(customData = null) {
+  const topic = customData?.topic || $("solo-topic").value.trim() || "Umumiy bilimlar";
+  const format = customData?.format || $("solo-format").value;
+  const count = Number($("solo-count").value || 10);
+  const difficulty = customData?.difficulty || $("solo-difficulty").value;
+
+  showAlert("solo-alert", "⏳ AI mustaqil o‘yin savollarini tayyorlamoqda...", "info");
+  $("btn-start-solo").disabled = true;
+
+  try {
+    let payload = customData?.payload || null;
+    if (!payload) {
+      const res = await apiPost("/api/generate_quiz", {
+        mode: format,
+        topic,
+        count,
+        difficulty,
+        language: APP.settings.default_lang || "uz",
+        target: "solo",
+      });
+      if (!res.ok) {
+        showAlert("solo-alert", `Xatolik: ${res.error}`, "error");
+        return;
+      }
+      payload = res.data;
+    }
+
+    showAlert("solo-alert", "");
+    APP.solo = {
+      active: true,
+      format,
+      topic,
+      difficulty,
+      questions: payload.questions || [],
+      categories: payload.categories || [],
+      idx: 0,
+      score: 0,
+      total: 0,
+      answered: 0,
+      mistakes: [],
+    };
+
+    if (format === "jeopardy") {
+      APP.solo.total = APP.solo.categories.reduce(
+        (acc, c) => acc + (c.questions || []).length,
+        0
+      );
+    } else {
+      APP.solo.total = APP.solo.questions.length;
+    }
+
+    if (!APP.solo.total) {
+      showAlert("solo-alert", "Savollar ro‘yxati bo‘sh qaytdi.", "error");
+      return;
+    }
+
+    $("solo-setup").classList.add("hidden");
+    $("solo-summary").classList.add("hidden");
+    $("solo-arena").classList.remove("hidden");
+    renderSoloStep();
+  } finally {
+    $("btn-start-solo").disabled = false;
+  }
+}
+
+function renderSoloStep() {
+  const s = APP.solo;
+  $("solo-live-score").textContent = s.score;
+  const box = $("solo-question-box");
+
+  if (s.format === "jeopardy") {
+    $("solo-progress").textContent = `Ochilgan kataklar: ${s.answered} / ${s.total}`;
+    if (s.answered >= s.total) {
+      finishSoloGame();
+      return;
+    }
+    const cols = s.categories.length || 4;
+    let html = `<div class="jeopardy-grid" style="grid-template-columns:repeat(${cols}, 1fr)">`;
+    s.categories.forEach((c) => {
+      html += `<div class="j-cat-head">${esc(c.title)}</div>`;
+    });
+    const maxR = Math.max(...s.categories.map((c) => (c.questions || []).length));
+    for (let r = 0; r < maxR; r++) {
+      for (let c = 0; c < cols; c++) {
+        const q = (s.categories[c].questions || [])[r];
+        if (!q) {
+          html += `<div class="j-cell used">—</div>`;
+        } else {
+          html += `<button class="j-cell ${q.used ? "used" : ""}" ${
+            q.used ? "disabled" : ""
+          } onclick="pickSoloJeopardy(${c}, ${r})">${q.points}</button>`;
+        }
+      }
+    }
+    html += `</div><div id="solo-j-active" style="margin-top:16px"></div>`;
+    box.innerHTML = html;
+    return;
+  }
+
+  if (s.idx >= s.questions.length) {
+    finishSoloGame();
+    return;
+  }
+  const q = s.questions[s.idx];
+  $("solo-progress").textContent = `Savol ${s.idx + 1} / ${s.questions.length}`;
+  const opts = q.options || [];
+  box.innerHTML = `
+    <h3 style="margin-bottom:14px">${s.idx + 1}. ${esc(q.q)}</h3>
+    <div id="solo-opts-wrap">
+      ${opts
+        .map(
+          (o, i) =>
+            `<button class="opt-btn" onclick="submitSoloOption(${i})">${String.fromCharCode(
+              65 + i
+            )}) ${esc(o)}</button>`
+        )
+        .join("")}
+    </div>
+    <div id="solo-feedback" style="margin-top:14px"></div>`;
+}
+
+function submitSoloOption(optIdx) {
+  const s = APP.solo;
+  const q = s.questions[s.idx];
+  const btns = document.querySelectorAll("#solo-opts-wrap .opt-btn");
+  btns.forEach((b) => (b.disabled = true));
+
+  const correctIdx =
+    typeof q.answer === "number"
+      ? q.answer
+      : (q.options || []).findIndex((o) => o === q.answer);
+
+  const isRight = optIdx === correctIdx;
+  if (btns[optIdx]) btns[optIdx].classList.add(isRight ? "correct" : "wrong");
+  if (btns[correctIdx]) btns[correctIdx].classList.add("correct");
+
+  if (isRight) {
+    s.score += 1;
+  } else {
+    s.mistakes.push({
+      q: q.q,
+      your: (q.options || [])[optIdx] || "—",
+      correct: (q.options || [])[correctIdx] || String(q.answer),
+      explanation: q.explanation || "",
+    });
+  }
+  $("solo-live-score").textContent = s.score;
+
+  const isLast = s.idx + 1 >= s.questions.length;
+  $("solo-feedback").innerHTML = `
+    <div class="alert ${isRight ? "success" : "error"}">
+      ${isRight ? "✔ To‘g‘ri javob!" : `✕ Noto‘g‘ri. To‘g‘ri javob: ${esc((q.options || [])[correctIdx] || q.answer)}`}
+      ${q.explanation ? ` — ${esc(q.explanation)}` : ""}
+    </div>
+    <button class="btn btn-primary" style="margin-top:10px" onclick="nextSoloQuestion()">
+      ${isLast ? "🏁 Natijani ko‘rish" : "Keyingi savol ▶"}
+    </button>`;
+}
+
+function nextSoloQuestion() {
+  APP.solo.idx += 1;
+  renderSoloStep();
+}
+
+function pickSoloJeopardy(cIdx, qIdx) {
+  const q = APP.solo.categories[cIdx].questions[qIdx];
+  if (!q || q.used) return;
+  const opts = q.options || [];
+  $("solo-j-active").innerHTML = `
+    <div class="stage-card">
+      <span class="badge-tag">${q.points} ball</span>
+      <h3 style="margin:10px 0">${esc(q.q)}</h3>
+      ${opts
+        .map(
+          (o, i) =>
+            `<button class="opt-btn" onclick="answerSoloJeopardy(${cIdx}, ${qIdx}, ${i})">${String.fromCharCode(
+              65 + i
+            )}) ${esc(o)}</button>`
+        )
+        .join("")}
+    </div>`;
+}
+
+function answerSoloJeopardy(cIdx, qIdx, optIdx) {
+  const s = APP.solo;
+  const q = s.categories[cIdx].questions[qIdx];
+  q.used = true;
+  s.answered += 1;
+  const chosen = (q.options || [])[optIdx];
+  const isRight = chosen === q.answer || optIdx === q.answer;
+  if (isRight) {
+    s.score += 1;
+  } else {
+    s.mistakes.push({
+      q: q.q,
+      your: chosen || "—",
+      correct: String(q.answer),
+      explanation: q.explanation || "",
+    });
+  }
+  renderSoloStep();
+}
+
+function finishSoloGame() {
+  const s = APP.solo;
+  $("solo-arena").classList.add("hidden");
+  $("solo-summary").classList.remove("hidden");
+
+  const pct = s.total ? Math.round((s.score / s.total) * 100) : 0;
+  $("solo-final-pct").textContent = `${pct}%`;
+  $("solo-final-title").textContent = `${s.topic} — Yakuniy natija`;
+  $("solo-final-stats").textContent = `${s.total} ta savoldan ${s.score} tasi to‘g‘ri topildi.`;
+
+  const mBox = $("solo-mistakes-list");
+  if (!s.mistakes.length) {
+    mBox.innerHTML = `<div class="alert success">🎉 Ajoyib! Birorta ham xato qilmadingiz!</div>`;
+  } else {
+    mBox.innerHTML =
+      `<h4>❌ Xato qilingan savollar tahlili (${s.mistakes.length} ta):</h4>` +
+      s.mistakes
+        .map(
+          (m) => `
+        <div class="mistake-item">
+          <div><b>Savol:</b> ${esc(m.q)}</div>
+          <div><b>Sizning javobingiz:</b> ${esc(m.your)} | <b>To‘g‘ri javob:</b> ${esc(m.correct)}</div>
+          ${m.explanation ? `<div style="margin-top:4px;opacity:.9">💡 ${esc(m.explanation)}</div>` : ""}
+        </div>`
+        )
+        .join("");
+  }
+}
+
+async function saveSoloResult() {
+  const s = APP.solo;
+  const res = await apiPost("/api/results/save", {
+    player_name: APP.settings.user_name || "Abubakr",
+    game_type: "solo",
+    mode: s.format,
+    topic: s.topic,
+    difficulty: s.difficulty,
+    score: s.score,
+    total: s.total,
+    mistakes: s.mistakes,
+  });
+  if (res.ok) {
+    APP.dashboard = res.dashboard || APP.dashboard;
+    renderDashboard();
+    $("btn-save-solo-result").textContent = "✔ Natija saqlandi";
+    $("btn-save-solo-result").disabled = true;
+  }
+}
+
+/* 4. AI QUIZ STUDIO */
+async function generateQuizStudio() {
+  const topic = $("quiz-topic").value.trim();
+  const mode = $("quiz-mode").value;
+  const count = Number($("quiz-count").value || 10);
+  const difficulty = $("quiz-difficulty").value;
+  const language = $("quiz-lang").value;
+
+  if (!topic) {
+    showAlert("quiz-gen-alert", "Iltimos, viktorina mavzusini kiriting.", "error");
+    return;
+  }
+  showAlert("quiz-gen-alert", "⏳ AI savollar tuzmoqda (10–20 soniya)...", "info");
+  $("btn-gen-quiz").disabled = true;
+
+  try {
+    const res = await apiPost("/api/generate_quiz", {
+      mode,
+      topic,
+      count,
+      difficulty,
+      language,
+      target: "studio",
+    });
+    if (!res.ok) {
+      showAlert("quiz-gen-alert", `Xatolik: ${res.error}`, "error");
+      return;
+    }
+    showAlert("quiz-gen-alert", `✔ Tayyor! Model: ${res.provider}`, "success");
+    APP.generatedQuiz = { mode, topic, difficulty, language, payload: res.data };
+    renderQuizPreview();
+  } finally {
+    $("btn-gen-quiz").disabled = false;
+  }
+}
+
+function renderQuizPreview() {
+  const g = APP.generatedQuiz;
+  if (!g) return;
+  $("quiz-preview-area").classList.remove("hidden");
+  $("quiz-preview-title").textContent = `${g.topic} (${g.mode})`;
+
+  const list = $("quiz-preview-list");
+  if (g.payload.categories) {
+    list.innerHTML = g.payload.categories
+      .map(
+        (c) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">📂 ${esc(c.title)}</div>
+          <div class="list-row-sub">${(c.questions || []).length} ta savol (100–500 ball)</div>
+        </div>
+      </div>`
+      )
+      .join("");
+  } else {
+    const qs = g.payload.questions || [];
+    list.innerHTML = qs
+      .map(
+        (q, i) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">${i + 1}. ${esc(q.q)}</div>
+          <div class="list-row-sub">Javob: ${esc(
+            typeof q.answer === "number" && q.options ? q.options[q.answer] : q.answer
+          )}</div>
+        </div>
+      </div>`
+      )
+      .join("");
+  }
+}
+
+async function saveQuizToLibrary() {
+  const g = APP.generatedQuiz;
+  if (!g) return;
+  const res = await apiPost("/api/library/save", {
+    item_type: "quiz",
+    mode: g.mode,
+    title: g.topic,
+    topic: g.topic,
+    difficulty: g.difficulty,
+    language: g.language,
+    payload: g.payload,
+  });
+  if (res.ok) {
+    APP.dashboard = res.dashboard || APP.dashboard;
+    renderDashboard();
+    showAlert("quiz-gen-alert", "✔ Viktorina Savollar kutubxonasiga saqlandi!", "success");
+  }
+}
+
+async function launchQuizToLive() {
+  const g = APP.generatedQuiz;
+  if (!g) return;
+  await liveAction({
+    action: "load_quiz_data",
+    mode: g.mode,
+    topic: g.topic,
+    data: g.payload,
+  });
+  switchTab("live");
+}
+
+function launchQuizToSolo() {
+  const g = APP.generatedQuiz;
+  if (!g) return;
+  switchTab("solo");
+  startSoloGame({
+    topic: g.topic,
+    format: g.mode === "jeopardy" || g.mode === "auction" ? "jeopardy" : "classic_test",
+    difficulty: g.difficulty,
+    payload: g.payload,
+  });
+}
+
+/* 5. TAQDIMOTLAR STUDIYASI (AI SLIDE STUDIO) */
+async function generateSlidesStudio() {
+  const topic = $("slide-topic").value.trim();
+  const slide_count = Number($("slide-count").value || 8);
+  const language = $("slide-lang").value;
+  const audience = $("slide-audience").value;
+  const purpose = $("slide-purpose").value;
+
+  if (!topic) {
+    showAlert("slide-gen-alert", "Taqdimot mavzusini kiriting.", "error");
+    return;
+  }
+  showAlert("slide-gen-alert", "⏳ AI akademik infografika slaydlarini yaratmoqda...", "info");
+  $("btn-gen-slides").disabled = true;
+
+  try {
+    const res = await apiPost("/api/generate_slides", {
+      room: APP.roomId,
+      topic,
+      slide_count,
+      language,
+      audience,
+      purpose,
+    });
+    if (!res.ok) {
+      showAlert("slide-gen-alert", `Xatolik: ${res.error}`, "error");
+      return;
+    }
+    APP.slidesDeck = res.slides || [];
+    APP.slidesTopic = topic;
+    APP.slideIdx = 0;
+    showAlert("slide-gen-alert", `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${res.provider})`, "success");
+    renderSlideWorkspace();
+  } finally {
+    $("btn-gen-slides").disabled = false;
+  }
+}
+
+function renderSlideWorkspace() {
+  if (!APP.slidesDeck.length) return;
+  $("slides-workspace").classList.remove("hidden");
+  APP.slideIdx = Math.max(0, Math.min(APP.slideIdx, APP.slidesDeck.length - 1));
+  const sl = APP.slidesDeck[APP.slideIdx];
+
+  $("slide-counter").textContent = `${APP.slideIdx + 1} / ${APP.slidesDeck.length}`;
+
+  const fbox = sl.formula_box || {};
+  const expr = fbox.expression || "";
+  const leg = Array.isArray(fbox.legend) ? fbox.legend.join(" • ") : "";
+
+  const flow = Array.isArray(sl.flow_steps) ? sl.flow_steps.filter(Boolean) : [];
+  const comp = sl.compare || {};
+  const cards = Array.isArray(sl.cards) ? sl.cards : [];
+  const chart = sl.chart_data || {};
+  const points = Array.isArray(chart.points) ? chart.points : [];
+
+  let visualSideHtml = "";
+  if (sl.image_url) {
+    visualSideHtml += `<img src="${esc(sl.image_url)}" alt="Visual" onerror="this.style.display='none'" />`;
+  }
+  if (points.length) {
+    const maxV = Math.max(...points.map((p) => Number(p.value) || 1), 1);
+    visualSideHtml += `
+      <div style="width:100%">
+        <div style="font-size:11.5px;font-weight:800;color:#0F2C67;margin-bottom:6px">📊 ${esc(chart.caption || "Grafik")}</div>
+        ${points
+          .map((p) => {
+            const w = Math.max(12, Math.round(((Number(p.value) || 0) / maxV) * 100));
+            return `<div style="margin-bottom:5px;font-size:11px">
+              <div style="display:flex;justify-content:space-between"><span>${esc(p.label)}</span><b>${esc(p.value)}</b></div>
+              <div style="background:#e2e8f0;height:7px;border-radius:4px"><div style="background:#1d4ed8;width:${w}%;height:7px;border-radius:4px"></div></div>
+            </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  $("slide-canvas").innerHTML = `
+    <div class="as-header">
+      <h2>${esc(sl.title || `${APP.slideIdx + 1}-slayd`)}</h2>
+      ${sl.subtitle ? `<div class="as-sub">${esc(sl.subtitle)}</div>` : ""}
+    </div>
+
+    ${sl.definition ? `<div class="as-def">${esc(sl.definition)}</div>` : ""}
+
+    ${
+      expr
+        ? `<div class="as-formula">
+            <div class="as-formula-expr">${esc(expr)}</div>
+            ${leg ? `<div class="as-formula-leg">${esc(leg)}</div>` : ""}
+          </div>`
+        : ""
+    }
+
+    ${
+      flow.length
+        ? `<div class="as-flow">${flow
+            .map((st, i) => `<div class="as-flow-step">${i + 1}. ${esc(st)}</div>`)
+            .join("")}</div>`
+        : ""
+    }
+
+    ${
+      comp.positive_steps || comp.negative_steps
+        ? `<div class="as-compare">
+            <div class="as-comp-pos"><b>▲ ${esc(comp.positive_title || "O‘sish")}</b><br>${(
+              comp.positive_steps || []
+            )
+              .map(esc)
+              .join(" → ")}</div>
+            <div class="as-comp-neg"><b>▼ ${esc(comp.negative_title || "Pasayish")}</b><br>${(
+              comp.negative_steps || []
+            )
+              .map(esc)
+              .join(" → ")}</div>
+          </div>`
+        : ""
+    }
+
+    <div class="as-mid-row">
+      <div class="as-cards-grid">
+        ${cards
+          .map(
+            (c, i) => `
+          <div class="as-card tone-${esc(c.tone || "blue")}">
+            <div class="as-card-head">
+              <span class="as-badge"><span>${esc(c.badge || i + 1)}</span></span>
+              <span>${esc(c.title || "")}</span>
+            </div>
+            <div class="as-card-body">${esc(c.text || "")}</div>
+          </div>`
+          )
+          .join("")}
+      </div>
+      ${visualSideHtml ? `<div class="as-visual-side">${visualSideHtml}</div>` : ""}
+    </div>
+
+    <div class="as-conclusion">✔ ${esc(sl.conclusion || "Xulosa: Mavzu bo‘yicha asosiy fikrlar umumlashtirildi.")}</div>
+    <div class="as-footer">
+      <span>Jeo Quiz EdTech</span>
+      <span>Slayd ${APP.slideIdx + 1} / ${APP.slidesDeck.length}</span>
+    </div>`;
+
+  populateSlideEditor(sl);
+}
+
+function populateSlideEditor(sl) {
+  $("ed-slide-title").value = sl.title || "";
+  $("ed-slide-sub").value = sl.subtitle || "";
+  $("ed-slide-def").value = sl.definition || "";
+  $("ed-slide-formula").value = (sl.formula_box && sl.formula_box.expression) || "";
+  $("ed-slide-conc").value = sl.conclusion || "";
+
+  const cards = Array.isArray(sl.cards) ? sl.cards : [];
+  $("ed-slide-cards").innerHTML = cards
+    .map(
+      (c, i) => `
+    <div class="field">
+      <label>${i + 1}-karta sarlavhasi va matni</label>
+      <input type="text" data-card-title="${i}" value="${esc(c.title || "")}" style="margin-bottom:4px" />
+      <textarea data-card-text="${i}" rows="2">${esc(c.text || "")}</textarea>
+    </div>`
+    )
+    .join("");
+}
+
+async function applySlideEdit() {
+  const sl = APP.slidesDeck[APP.slideIdx];
+  if (!sl) return;
+  sl.title = $("ed-slide-title").value.trim();
+  sl.subtitle = $("ed-slide-sub").value.trim();
+  sl.definition = $("ed-slide-def").value.trim();
+  const fVal = $("ed-slide-formula").value.trim();
+  if (!sl.formula_box) sl.formula_box = {};
+  sl.formula_box.expression = fVal;
+  sl.conclusion = $("ed-slide-conc").value.trim();
+
+  if (Array.isArray(sl.cards)) {
+    sl.cards.forEach((c, i) => {
+      const tInp = document.querySelector(`[data-card-title="${i}"]`);
+      const bInp = document.querySelector(`[data-card-text="${i}"]`);
+      if (tInp) c.title = tInp.value.trim();
+      if (bInp) c.text = bInp.value.trim();
+    });
+  }
+
+  await apiPost("/api/update_slides", {
+    room: APP.roomId,
+    topic: APP.slidesTopic,
+    slides: APP.slidesDeck,
+  });
+  renderSlideWorkspace();
+  showAlert("slide-gen-alert", "✔ Slayd o‘zgarishlari saqlandi!", "success");
+}
+
+async function saveSlidesToLibrary() {
+  if (!APP.slidesDeck.length) return;
+  const res = await apiPost("/api/library/save", {
+    item_type: "slides",
+    mode: "slides",
+    title: APP.slidesTopic || "Taqdimot",
+    topic: APP.slidesTopic || "Taqdimot",
+    language: $("slide-lang").value,
+    payload: { slides: APP.slidesDeck },
+  });
+  if (res.ok) {
+    APP.dashboard = res.dashboard || APP.dashboard;
+    renderDashboard();
+    showAlert("slide-gen-alert", "✔ Taqdimot Kutubxonaga saqlandi!", "success");
+  }
+}
+
+/* 6. KUTUBXONA */
+async function loadLibrary() {
+  const itype = $("lib-filter").value;
+  const q = $("lib-search").value.trim().toLowerCase();
+  const res = await apiGet(`/api/library?type=${encodeURIComponent(itype)}`);
+  if (!res.ok) return;
+  const items = (res.items || []).filter(
+    (x) =>
+      !q ||
+      (x.title || "").toLowerCase().includes(q) ||
+      (x.topic || "").toLowerCase().includes(q)
+  );
+
+  $("library-grid").innerHTML = items.length
+    ? items
+        .map(
+          (it) => `
+      <div class="lib-card">
+        <div>
+          <span class="badge-tag">${it.item_type === "slides" ? "📽️ Taqdimot" : "📝 Viktorina"}</span>
+          <h4 style="margin:8px 0 4px">${esc(it.title)}</h4>
+          <div class="list-row-sub">Mavzu: ${esc(it.topic)}</div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary btn-sm" onclick="openLibraryItem('${esc(it.id)}')">Ochish</button>
+          <button class="btn btn-outline btn-sm" onclick="deleteLibraryItem('${esc(it.id)}')">🗑️</button>
+        </div>
+      </div>`
+        )
+        .join("")
+    : `<div class="list-row-sub">Mos materiallar topilmadi.</div>`;
+}
+
+async function openLibraryItem(id) {
+  const res = await apiPost("/api/library/load_to_room", { room: APP.roomId, id });
+  if (!res.ok) return;
+  const it = res.item;
+  if (it.item_type === "slides") {
+    APP.slidesDeck = (it.payload && it.payload.slides) || [];
+    APP.slidesTopic = it.topic || it.title;
+    APP.slideIdx = 0;
+    switchTab("slides");
+    renderSlideWorkspace();
+  } else {
+    APP.roomState = res.state;
+    switchTab("live");
+  }
+}
+
+async function deleteLibraryItem(id) {
+  if (!confirm("Ushbu materialni o‘chirishni tasdiqlaysizmi?")) return;
+  const res = await apiPost("/api/library/delete", { id });
+  if (res.ok) {
+    APP.dashboard = res.dashboard || APP.dashboard;
+    renderDashboard();
+    loadLibrary();
+  }
+}
+
+/* 7. NATIJALAR */
+async function loadResults() {
+  const res = await apiGet("/api/results");
+  if (!res.ok) return;
+  const items = res.items || [];
+  $("results-list").innerHTML = items.length
+    ? items
+        .map(
+          (r) => `
+      <div class="list-row">
+        <div>
+          <div class="list-row-title">${esc(r.topic)} (${esc(r.mode)})</div>
+          <div class="list-row-sub">O‘yinchi: ${esc(r.player_name)} • Natija: ${r.score}/${r.total}</div>
+        </div>
+        <span class="badge-tag">${r.percentage}%</span>
+      </div>`
+        )
+        .join("")
+    : `<div class="list-row-sub">Hali natijalar qayd etilmagan.</div>`;
+}
+
+/* 8. SOZLAMALAR */
+function populateSettingsForm() {
+  const s = APP.settings || {};
+  $("set-name").value = s.user_name || "Abubakr";
+  $("set-role").value = s.role || "EdTech Creator";
+  $("set-theme").value = s.theme || "light";
+  $("set-lang").value = s.default_lang || "uz";
+  $("set-primary-ai").value = s.primary_ai || "auto";
+  $("set-or-model").value = s.openrouter_model || "google/gemini-2.0-flash-001";
+  $("set-tg-chat").value = s.tg_chat_id || "";
+
+  const st = (APP.aiStatus && APP.aiStatus.stats) || {};
+  $("settings-ai-diag").innerHTML = `
+    <b>AI Tizimi Holati:</b> Gemini: ${APP.aiStatus.gemini ? "✅" : "❌"} |
+    OpenRouter: ${APP.aiStatus.openrouter ? "✅" : "❌"} |
+    Groq: ${APP.aiStatus.groq ? "✅" : "❌"} <br>
+    <b>Oxirgi ishlatilgan model:</b> ${esc(st.last_provider || "—")} |
+    <b>Taxminiy token sarfi:</b> ${st.estimated_tokens || 0}
+  `;
+}
+
+async function saveSettingsForm() {
+  const payload = {
+    user_name: $("set-name").value.trim(),
+    role: $("set-role").value.trim(),
+    theme: $("set-theme").value,
+    default_lang: $("set-lang").value,
+    primary_ai: $("set-primary-ai").value,
+    openrouter_model: $("set-or-model").value.trim(),
+    tg_chat_id: $("set-tg-chat").value.trim(),
+  };
+  const res = await apiPost("/api/settings/save", payload);
+  if (res.ok) {
+    APP.settings = res.settings;
+    applyTheme(APP.settings.theme);
+    $("sidebar-user-name").textContent = APP.settings.user_name;
+    $("dash-welcome-name").textContent = APP.settings.user_name;
+    showAlert("settings-alert", "✔ Sozlamalar muvaffaqiyatli saqlandi!", "success");
+  }
+}
+
+/* HODISALARNI ULASH */
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".nav-item").forEach((b) =>
+    b.addEventListener("click", () => switchTab(b.dataset.tab))
+  );
+  document.querySelectorAll("[data-jump]").forEach((b) =>
+    b.addEventListener("click", () => switchTab(b.dataset.jump))
+  );
+
+  $("btn-menu-toggle").addEventListener("click", () =>
+    $("sidebar").classList.toggle("open")
+  );
+  $("btn-theme-toggle").addEventListener("click", async () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next);
+    await apiPost("/api/settings/save", { theme: next });
+  });
+
+  $("btn-new-room").addEventListener("click", async () => {
+    const res = await liveAction({ action: "create_room" });
+    if (res.ok && res.room_id) {
+      APP.roomId = res.room_id;
+      APP.roomState = res.state;
+      renderLiveArena();
+    }
+  });
+
+  document.querySelectorAll("#live-mode-pills .mode-pill").forEach((b) =>
+    b.addEventListener("click", () => liveAction({ action: "set_mode", mode: b.dataset.mode }))
+  );
+
+  $("btn-edit-teams").addEventListener("click", async () => {
+    const cur = (APP.roomState?.teams || []).map((t) => t.name).join(", ");
+    const inp = prompt("Jamoalar nomini vergul bilan kiriting:", cur);
+    if (inp !== null) {
+      const names = inp.split(",").map((x) => x.trim()).filter(Boolean);
+      if (names.length) await liveAction({ action: "set_teams", teams: names });
+    }
+  });
+
+  $("btn-copy-link").addEventListener("click", () => {
+    const url = `${window.location.origin}/?room=${encodeURIComponent(APP.roomId)}`;
+    navigator.clipboard?.writeText(url);
+    alert(`Xona havolasi nusxalandi:\n${url}`);
+  });
+
+  $("btn-live-tg").addEventListener("click", async () => {
+    const res = await apiPost("/api/send_telegram", { room: APP.roomId, send_type: "link" });
+    alert(res.ok ? "✔ Havola Telegramga yuborildi!" : `Xatolik: ${res.error}`);
+  });
+
+  $("btn-fullscreen").addEventListener("click", () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  $("btn-close-live-modal").addEventListener("click", () => liveAction({ action: "close_modal" }));
+  $("btn-modal-reveal").addEventListener("click", () => liveAction({ action: "show_answer", value: true }));
+
+  // Solo
+  $("btn-start-solo").addEventListener("click", () => startSoloGame());
+  $("btn-solo-from-lib").addEventListener("click", () => switchTab("library"));
+  $("btn-solo-quit").addEventListener("click", () => {
+    $("solo-arena").classList.add("hidden");
+    $("solo-setup").classList.remove("hidden");
+  });
+  $("btn-save-solo-result").addEventListener("click", saveSoloResult);
+  $("btn-solo-restart").addEventListener("click", () => {
+    $("solo-summary").classList.add("hidden");
+    $("solo-setup").classList.remove("hidden");
+    $("btn-save-solo-result").disabled = false;
+    $("btn-save-solo-result").textContent = "💾 Natijani saqlash";
+  });
+
+  // AI Quiz Studio
+  $("btn-gen-quiz").addEventListener("click", generateQuizStudio);
+  $("btn-save-quiz-lib").addEventListener("click", saveQuizToLibrary);
+  $("btn-launch-quiz-live").addEventListener("click", launchQuizToLive);
+  $("btn-launch-quiz-solo").addEventListener("click", launchQuizToSolo);
+
+  // Slides Studio
+  $("btn-gen-slides").addEventListener("click", generateSlidesStudio);
+  $("btn-slide-prev").addEventListener("click", () => {
+    APP.slideIdx = Math.max(0, APP.slideIdx - 1);
+    renderSlideWorkspace();
+  });
+  $("btn-slide-next").addEventListener("click", () => {
+    APP.slideIdx = Math.min(APP.slidesDeck.length - 1, APP.slideIdx + 1);
+    renderSlideWorkspace();
+  });
+  $("btn-apply-slide-edit").addEventListener("click", applySlideEdit);
+  $("btn-save-slides-lib").addEventListener("click", saveSlidesToLibrary);
+  $("btn-download-pptx").addEventListener("click", () => {
+    window.open(`/api/export_pptx?room=${encodeURIComponent(APP.roomId)}`, "_blank");
+  });
+  $("btn-download-pdf").addEventListener("click", () => {
+    window.open(`/api/export_pdf?room=${encodeURIComponent(APP.roomId)}`, "_blank");
+  });
+  $("btn-send-slides-tg").addEventListener("click", async () => {
+    const res = await apiPost("/api/send_telegram", { room: APP.roomId, send_type: "pptx" });
+    showAlert(
+      "slide-gen-alert",
+      res.ok ? "✔ PowerPoint (.pptx) fayli Telegramga yuborildi!" : `Xatolik: ${res.error}`,
+      res.ok ? "success" : "error"
+    );
+  });
+
+  // Library & Settings
+  $("lib-search").addEventListener("input", loadLibrary);
+  $("lib-filter").addEventListener("change", loadLibrary);
+  $("btn-save-settings").addEventListener("click", saveSettingsForm);
+
+  bootstrap();
+});

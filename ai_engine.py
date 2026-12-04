@@ -1,0 +1,477 @@
+import os
+import re
+import json
+import time
+import urllib.request
+import urllib.parse
+import urllib.error
+from storage_manager import get_settings
+
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+
+AI_USAGE_STATS = {
+    "requests": 0,
+    "estimated_tokens": 0,
+    "last_provider": "Hali ishlatilmadi",
+    "last_error": "",
+}
+
+ECON_KEYWORDS = (
+    "iqtisod", "moliya", "bank", "kredit", "bozor", "soliq", "byudjet",
+    "inflyatsiya", "deflyatsiya", "yalpi", "yaim", "kapital", "foyda",
+    "xarajat", "tannarx", "investitsiya", "valyuta", "savdo", "marketing",
+    "menejment", "buxgalteriya", "audit", "ekonometrika", "mikroiqtisod",
+    "makroiqtisod", "tadbirkor", "biznes", "narx", "talab", "taklif",
+    "monopoliya", "raqobat", "fond", "aksiya", "obligatsiya", "lizing",
+    "eksport", "import", "yalpi talab", "yalpi taklif", "economics", "finance"
+)
+
+ECON_LEAK_RE = re.compile(
+    r"\b(?:UX\s*=\s*DX\s*\+\s*O['‘’]?X|Pc\s*=\s*s\s*\+\s*v|Sv\s*=\s*C\s*\+\s*v\s*\+\s*m|"
+    r"AD\s*=\s*C\s*\+\s*I\s*\+\s*G\s*\+\s*NX|Yd\s*=\s*C\s*\+\s*I\s*\+\s*G\s*\+\s*NX|"
+    r"F_ich|VP\s*=)\b",
+    re.IGNORECASE,
+)
+
+
+def is_economics_topic(topic: str) -> bool:
+    t = (topic or "").lower()
+    return any(k in t for k in ECON_KEYWORDS)
+
+
+def clean_non_econ_text(text: str, allow_econ: bool) -> str:
+    if not text or allow_econ:
+        return text
+    cleaned = ECON_LEAK_RE.sub("", text)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;:-")
+    return cleaned
+
+
+def sanitize_payload(obj, allow_econ: bool):
+    if isinstance(obj, str):
+        return clean_non_econ_text(obj, allow_econ)
+    if isinstance(obj, list):
+        return [sanitize_payload(x, allow_econ) for x in obj]
+    if isinstance(obj, dict):
+        return {k: sanitize_payload(v, allow_econ) for k, v in obj.items()}
+    return obj
+
+
+def get_ai_status() -> dict:
+    return {
+        "gemini": bool(GEMINI_API_KEY),
+        "openrouter": bool(OPENROUTER_API_KEY),
+        "groq": bool(GROQ_API_KEY),
+        "any_active": bool(GEMINI_API_KEY or OPENROUTER_API_KEY or GROQ_API_KEY),
+        "stats": AI_USAGE_STATS,
+    }
+
+
+def extract_json_block(raw_text: str):
+    if not raw_text:
+        raise ValueError("AI bo'sh javob qaytardi")
+    text = raw_text.strip()
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
+    if fence:
+        text = fence.group(1).strip()
+    start_obj = text.find("{")
+    start_arr = text.find("[")
+    starts = [i for i in (start_obj, start_arr) if i != -1]
+    if not starts:
+        raise ValueError("AI javobida JSON tuzilmasi topilmadi")
+    start = min(starts)
+    end_char = "}" if text[start] == "{" else "]"
+    end = text.rfind(end_char)
+    if end == -1 or end <= start:
+        raise ValueError("AI JSON yakuni noto'g'ri")
+    return json.loads(text[start : end + 1])
+
+
+def _post_json(url: str, payload: dict, headers: dict, timeout: int = 40) -> dict:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _humanize_error(err: Exception) -> str:
+    msg = str(err)
+    if "429" in msg:
+        return "So'rovlar limiti (429) to'ldi, zaxira modelga o'tilmoqda"
+    if "401" in msg or "403" in msg:
+        return "API kalit noto'g'ri yoki ruxsat berilmagan"
+    if "404" in msg:
+        return "Tanlangan model topilmadi (404)"
+    if "503" in msg or "502" in msg:
+        return "AI serveri vaqtincha band (503)"
+    if "timed out" in msg.lower():
+        return "AI javob berish vaqti tugadi"
+    return msg[:140]
+
+
+def call_ai_json(prompt: str, system_prompt: str = "") -> tuple:
+    """
+    Returns (parsed_json, provider_label, friendly_error)
+    """
+    settings = get_settings()
+    primary = settings.get("primary_ai", "auto")
+    full_prompt = f"{system_prompt}\n\n{prompt}".strip() if system_prompt else prompt
+
+    providers_order = ["gemini", "openrouter", "groq"]
+    if primary in providers_order:
+        providers_order.remove(primary)
+        providers_order.insert(0, primary)
+
+    errors = []
+
+    for prov in providers_order:
+        if prov == "gemini" and GEMINI_API_KEY:
+            models = [
+                settings.get("gemini_model") or "gemini-2.5-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-2.0-flash",
+            ]
+            for model in dict.fromkeys(models):
+                try:
+                    url = (
+                        f"https://generativelanguage.googleapis.com/v1beta/models/"
+                        f"{model}:generateContent?key={urllib.parse.quote(GEMINI_API_KEY)}"
+                    )
+                    payload = {
+                        "contents": [{"parts": [{"text": full_prompt}]}],
+                        "generationConfig": {
+                            "temperature": 0.4,
+                            "responseMimeType": "application/json",
+                        },
+                    }
+                    res = _post_json(url, payload, {"Content-Type": "application/json"}, timeout=40)
+                    text = (
+                        res.get("candidates", [{}])[0]
+                        .get("content", {})
+                        .get("parts", [{}])[0]
+                        .get("text", "")
+                    )
+                    parsed = extract_json_block(text)
+                    AI_USAGE_STATS["requests"] += 1
+                    AI_USAGE_STATS["estimated_tokens"] += (len(full_prompt) + len(text)) // 4
+                    AI_USAGE_STATS["last_provider"] = f"Gemini ({model})"
+                    AI_USAGE_STATS["last_error"] = ""
+                    return parsed, f"Gemini ({model})", ""
+                except Exception as e:
+                    errors.append(f"Gemini/{model}: {_humanize_error(e)}")
+
+        elif prov == "openrouter" and OPENROUTER_API_KEY:
+            models = [
+                settings.get("openrouter_model") or "google/gemini-2.0-flash-001",
+                "meta-llama/llama-3.3-70b-instruct:free",
+            ]
+            for model in dict.fromkeys(models):
+                try:
+                    url = "https://openrouter.ai/api/v1/chat/completions"
+                    msgs = []
+                    if system_prompt:
+                        msgs.append({"role": "system", "content": system_prompt})
+                    msgs.append({"role": "user", "content": prompt})
+                    payload = {"model": model, "messages": msgs, "temperature": 0.4}
+                    headers = {
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                        "HTTP-Referer": "https://jeopardy-viym.onrender.com",
+                        "X-Title": "Jeo Quiz EdTech",
+                    }
+                    res = _post_json(url, payload, headers, timeout=40)
+                    text = res["choices"][0]["message"]["content"]
+                    parsed = extract_json_block(text)
+                    AI_USAGE_STATS["requests"] += 1
+                    AI_USAGE_STATS["estimated_tokens"] += (len(full_prompt) + len(text)) // 4
+                    AI_USAGE_STATS["last_provider"] = f"OpenRouter ({model})"
+                    AI_USAGE_STATS["last_error"] = ""
+                    return parsed, f"OpenRouter ({model})", ""
+                except Exception as e:
+                    errors.append(f"OpenRouter/{model}: {_humanize_error(e)}")
+
+        elif prov == "groq" and GROQ_API_KEY:
+            models = [
+                settings.get("groq_model") or "llama-3.3-70b-versatile",
+                "llama-3.1-8b-instant",
+            ]
+            for model in dict.fromkeys(models):
+                try:
+                    url = "https://api.groq.com/openai/v1/chat/completions"
+                    msgs = []
+                    if system_prompt:
+                        msgs.append({"role": "system", "content": system_prompt})
+                    msgs.append({"role": "user", "content": prompt})
+                    payload = {"model": model, "messages": msgs, "temperature": 0.4}
+                    headers = {
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {GROQ_API_KEY}",
+                        "User-Agent": "JeoQuizEdTech/2.0",
+                    }
+                    res = _post_json(url, payload, headers, timeout=40)
+                    text = res["choices"][0]["message"]["content"]
+                    parsed = extract_json_block(text)
+                    AI_USAGE_STATS["requests"] += 1
+                    AI_USAGE_STATS["estimated_tokens"] += (len(full_prompt) + len(text)) // 4
+                    AI_USAGE_STATS["last_provider"] = f"Groq ({model})"
+                    AI_USAGE_STATS["last_error"] = ""
+                    return parsed, f"Groq ({model})", ""
+                except Exception as e:
+                    errors.append(f"Groq/{model}: {_humanize_error(e)}")
+
+    if not (GEMINI_API_KEY or OPENROUTER_API_KEY or GROQ_API_KEY):
+        err_msg = "Serverda hech qanday AI kalit (GEMINI_API_KEY, OPENROUTER_API_KEY yoki GROQ_API_KEY) topilmadi."
+    else:
+        err_msg = "Barcha AI modellar band yoki xato qaytardi: " + " | ".join(errors[-3:])
+
+    AI_USAGE_STATS["last_error"] = err_msg
+    return None, "", err_msg
+
+
+def fetch_wiki_image(query: str) -> str:
+    if not query:
+        return ""
+    clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
+    if not clean_q:
+        return ""
+    for lang in ("en", "uz"):
+        try:
+            url = (
+                f"https://{lang}.wikipedia.org/w/api.php?action=query&format=json"
+                f"&generator=search&gsrsearch={urllib.parse.quote(clean_q)}&gsrlimit=1"
+                f"&prop=pageimages&pithumbsize=800"
+            )
+            req = urllib.request.Request(url, headers={"User-Agent": "JeoQuizEdTech/2.0"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            pages = data.get("query", {}).get("pages", {})
+            for p in pages.values():
+                src = p.get("thumbnail", {}).get("source", "")
+                if src:
+                    return src
+        except Exception:
+            continue
+    return ""
+
+
+LANG_LABELS = {
+    "uz": "O'zbek tilida (lotin alifbosida)",
+    "en": "Ingliz tilida (English)",
+    "ru": "Rus tilida (Русский язык)",
+}
+
+DIFF_LABELS = {
+    "oson": "Oson (boshlang'ich va maktab darajasi)",
+    "orta": "O'rta (universitet va umumiy bilim darajasi)",
+    "qiyin": "Qiyin (chuqurlashtirilgan akademik va mantiqiy daraja)",
+}
+
+AUDIENCE_LABELS = {
+    "maktab": "Maktab o'quvchilari uchun sodda, ravon va tushunarli tilda",
+    "talaba": "Oliy ta'lim talabalari uchun akademik ma'ruza uslubida",
+    "mutaxassis": "Mutaxassislar va ilmiy seminar uchun tahliliy va professional uslubda",
+}
+
+PURPOSE_LABELS = {
+    "maruza": "O'quv ma'ruzasi va mavzuni tushuntirish",
+    "himoya": "Kurs ishi / diplom ishi / ilmiy loyiha himoyasi",
+    "pitch": "Taqdimot, startap yoki amaliy loyiha taqdimoti",
+}
+
+
+def generate_quiz_content(
+    mode: str,
+    topic: str,
+    count: int = 8,
+    difficulty: str = "orta",
+    language: str = "uz",
+) -> tuple:
+    allow_econ = is_economics_topic(topic)
+    lang_txt = LANG_LABELS.get(language, LANG_LABELS["uz"])
+    diff_txt = DIFF_LABELS.get(difficulty, DIFF_LABELS["orta"])
+
+    econ_rule = (
+        "Mavzu iqtisodiyot/moliyaga oid, mos iqtisodiy formulalar va tahlillardan foydalanish mumkin."
+        if allow_econ
+        else "QAT'IY QOIDA: Mavzu iqtisodiyotga oid EMAS! Hech qanday iqtisodiy formula (AD, AS, Yd, UX, DX, Pc, Sv, VP) yoki moliya atamasini qo'shma! Faqat so'ralgan mavzu doirasida yoz."
+    )
+
+    if mode in ("jeopardy", "auction"):
+        prompt = f"""Mavzu: "{topic}".
+Til: {lang_txt}. Qiyinlik darajasi: {diff_txt}.
+{econ_rule}
+Jeopardy / Auksion o'yini uchun 4 ta kategoriya va har birida 5 tadan (100, 200, 300, 400, 500 ballik) savol tuz.
+Faqat quyidagi JSON formatda javob ber:
+{{
+  "categories": [
+    {{
+      "title": "Kategoriya nomi",
+      "questions": [
+        {{
+          "points": 100,
+          "q": "Savol matni",
+          "options": ["A variant", "B variant", "C variant", "D variant"],
+          "answer": "To'g'ri variant matni (options ichidagi bilan bir xil bo'lsin)",
+          "explanation": "Qisqa izoh",
+          "used": false
+        }}
+      ]
+    }}
+  ]
+}}"""
+    elif mode == "millionaire":
+        q_count = max(5, min(15, int(count or 10)))
+        prompt = f"""Mavzu: "{topic}".
+Til: {lang_txt}. Qiyinlik darajasi: {diff_txt}.
+{econ_rule}
+"Kim millioner bo'lishni xohlaydi" o'yini uchun osonlikdan qiyinlikka qarab o'suvchi {q_count} ta savol tuz.
+"answer" maydoni to'g'ri variantning indeksi (0, 1, 2 yoki 3) bo'lsin.
+Faqat JSON formatda javob ber:
+{{
+  "questions": [
+    {{
+      "level": 1,
+      "prize": 100000,
+      "q": "Savol matni",
+      "options": ["Variant A", "Variant B", "Variant C", "Variant D"],
+      "answer": 0,
+      "explanation": "Qisqa tushuntirish"
+    }}
+  ]
+}}"""
+    elif mode == "bomb":
+        q_count = max(6, min(20, int(count or 12)))
+        prompt = f"""Mavzu: "{topic}".
+Til: {lang_txt}. Qiyinlik darajasi: {diff_txt}.
+{econ_rule}
+Tezkor "Zanjirli Bomba" o'yini uchun {q_count} ta qisqa, tezkor savol va aniq qisqa javob tuz.
+Faqat JSON formatda javob ber:
+{{
+  "questions": [
+    {{"q": "Qisqa tezkor savol", "answer": "Qisqa aniq javob"}}
+  ]
+}}"""
+    else:
+        q_count = max(5, min(25, int(count or 10)))
+        prompt = f"""Mavzu: "{topic}".
+Til: {lang_txt}. Qiyinlik darajasi: {diff_txt}.
+{econ_rule}
+{q_count} ta sifatli test savoli tuz. Har bir savolda 4 ta variant, to'g'ri javob indeksi (0, 1, 2 yoki 3) va foydali izoh bo'lsin.
+Faqat JSON formatda javob ber:
+{{
+  "questions": [
+    {{
+      "q": "Savol matni",
+      "options": ["1-variant", "2-variant", "3-variant", "4-variant"],
+      "answer": 0,
+      "explanation": "Nima uchun bu javob to'g'riligi haqida qisqa izoh"
+    }}
+  ]
+}}"""
+
+    raw_data, provider, err = call_ai_json(prompt)
+    if err or not isinstance(raw_data, dict):
+        return None, provider, err or "AI javobini tahlil qilib bo'lmadi"
+
+    clean_data = sanitize_payload(raw_data, allow_econ)
+    return clean_data, provider, ""
+
+
+def generate_slides_content(
+    topic: str,
+    slide_count: int = 8,
+    language: str = "uz",
+    audience: str = "talaba",
+    purpose: str = "maruza",
+) -> tuple:
+    s_count = max(5, min(15, int(slide_count or 8)))
+    allow_econ = is_economics_topic(topic)
+    lang_txt = LANG_LABELS.get(language, LANG_LABELS["uz"])
+    aud_txt = AUDIENCE_LABELS.get(audience, AUDIENCE_LABELS["talaba"])
+    purp_txt = PURPOSE_LABELS.get(purpose, PURPOSE_LABELS["maruza"])
+
+    econ_rule = (
+        "Mavzu iqtisodiyot/moliyaga oid. Mos formulalar (masalan, AD = C + I + G + NX kabi) va grafik tahlillarni kiritish mumkin."
+        if allow_econ
+        else "QAT'IY QOIDA: Mavzu iqtisodiyotga oid EMAS! Hech qanday iqtisodiy formula (AD, AS, Yd, UX, DX, Pc, Sv, VP) yoki moliya atamasini ishlatma! Formula qutisida faqat shu fanning o'ziga xos qoida, qonun yoki bog'liqligini yoz."
+    )
+
+    prompt = f"""Mavzu: "{topic}".
+Til: {lang_txt}.
+Auditoriya: {aud_txt}.
+Maqsad: {purp_txt}.
+Slaydlar soni: aniq {s_count} ta slayd.
+{econ_rule}
+
+VAZIFA: Akademik infografika uslubida {s_count} ta professional taqdimot slaydi yarat.
+Har bir slayd tuzilmasi quyidagi qoidalarga qat'iy amal qilsin:
+1) 1-slayd ("layout": "agenda_3col"): Mavzu sarlavhasi, fan/yo'nalish subtitle'i va REJA sifatida "cards" ichida 3 ta asosiy bo'lim ("badge": "1", "2", "3").
+2) Ichki slaydlar quyidagi layout turlarini navbatma-navbat ishlatsin (bir xil dizayn takrorlanavermasin):
+   - "definition_formula": Asosiy ta'rif ("definition"), markaziy formula yoki asosiy qoida qutisi ("formula_box") va 3 ta izoh kartasi ("cards").
+   - "chart_analysis": Mavzuga mos grafik ma'lumotlari ("chart_data" — 4-5 ta nuqta) va yonida 3 ta tahliliy karta ("cards").
+   - "cause_effect_compare": Tepada sabab-oqibat zanjiri ("flow_steps": 3-4 bosqich) hamda ijobiy va salbiy ssenariy taqqoslanishi ("compare").
+   - "quadrant_2x2": 4 ta omil yoki yo'nalish ("cards" ichida 4 ta karta, har biri "badge": "1".."4").
+   - "mindmap_split": Markaziy tushuncha ta'rifi ("definition") va 2-3 ta tarmoqlangan mezon ("cards").
+3) Oxirgi ({s_count}-) slayd ("layout": "summary"): Yakuniy umumlashtiruvchi xulosalar (3-4 ta karta) va yakuniy tilak.
+4) HAR BIR SLAYDDA albatta "conclusion" maydoni bo'lsin (masalan: "Xulosa: ...").
+5) Har bir slaydda Wikipedia'dan rasm izlash uchun 1-2 so'zli INGLIZCHA "image_query" bo'lsin.
+6) Karta rang ohanglari ("tone"): faqat "blue", "green", "gold", "red" qiymatlaridan birini ishlat.
+
+Faqat quyidagi JSON formatda javob ber:
+{{
+  "slides": [
+    {{
+      "slide_num": 1,
+      "layout": "agenda_3col",
+      "title": "Slayd sarlavhasi",
+      "subtitle": "Bo'lim yoki fan nomi",
+      "definition": "Asosiy tushuncha ta'rifi (kerakli slaydlarda)",
+      "formula_box": {{
+        "expression": "Asosiy qoida yoki formula",
+        "legend": ["1-element izohi", "2-element izohi"]
+      }},
+      "cards": [
+        {{"badge": "1", "title": "Karta sarlavhasi", "text": "Aniq va mazmunli matn", "tone": "blue"}}
+      ],
+      "flow_steps": ["1-qadam", "2-qadam", "3-qadam"],
+      "compare": {{
+        "positive_title": "O'sish / Ijobiy holat",
+        "positive_steps": ["Omil ortadi", "Samaradorlik oshadi", "Natija yaxshilanadi"],
+        "negative_title": "Pasayish / Salbiy holat",
+        "negative_steps": ["Omil kamayadi", "Cheklov yuzaga keladi", "Natija pasayadi"]
+      }},
+      "chart_data": {{
+        "chart_type": "line",
+        "x_label": "Bosqich / Vaqt",
+        "y_label": "Ko'rsatkich (%)",
+        "caption": "Dinamik o'zgarish grafigi",
+        "points": [
+          {{"label": "I", "value": 25}},
+          {{"label": "II", "value": 55}},
+          {{"label": "III", "value": 85}}
+        ]
+      }},
+      "image_query": "Education science",
+      "conclusion": "Xulosa: Slaydning asosiy yakuniy xulosasi."
+    }}
+  ]
+}}"""
+
+    raw_data, provider, err = call_ai_json(prompt)
+    if err or not isinstance(raw_data, dict):
+        return None, provider, err or "AI slaydlar yaratishda xatolik qaytardi"
+
+    clean_data = sanitize_payload(raw_data, allow_econ)
+    slides = clean_data.get("slides")
+    if not isinstance(slides, list) or not slides:
+        return None, provider, "AI bo'sh slaydlar ro'yxatini qaytardi"
+
+    for idx, s in enumerate(slides):
+        if isinstance(s, dict):
+            s["slide_num"] = idx + 1
+            q_img = s.get("image_query", "")
+            s["image_url"] = fetch_wiki_image(q_img) if q_img else ""
+
+    return {"slides": slides}, provider, ""
