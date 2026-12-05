@@ -592,6 +592,11 @@ class QuizHandler(BaseHTTPRequestHandler):
                 room = get_room(room_id)
                 room["slides_deck"] = slides
                 room["slides_topic"] = topic
+                _sl = data.get("slides") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+                if not _sl:
+                    _sl = _safe_slides([], body.get("topic", "Taqdimot"), body.get("slide_count", 8))
+                    provider = provider or "zaxira"
+                if isinstance(data, dict): data["slides"] = _sl
                 return self._send_json({"ok": True, "slides": slides, "provider": provider})
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, 500)
