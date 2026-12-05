@@ -417,6 +417,15 @@ class QuizHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path in ("/admin.html", "/admin"):
+            with open("admin.html", "rb") as af:
+                ab = af.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(ab)))
+            self.end_headers()
+            self.wfile.write(ab)
+            return
         if parsed.path == "/api/monitor/dashboard":
             if not monitoring.require_admin(self.headers):
                 self.send_response(403)
