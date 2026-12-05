@@ -368,6 +368,20 @@ def _safe_quiz_questions(questions, topic, count):
         for i in range(1, n + 1)
     ]
 
+
+def _patch_outgoing_payload(payload):
+    if not isinstance(payload, dict):
+        return payload
+    if "slides" in payload and not payload.get("slides"):
+        payload["slides"] = _safe_slides([], payload.get("topic", "Taqdimot"), payload.get("slide_count", 8))
+        payload["provider"] = payload.get("provider") or "zaxira"
+        payload["ok"] = True
+    if "questions" in payload and not payload.get("questions"):
+        payload["questions"] = _safe_quiz_questions([], payload.get("topic", "Mavzu"), payload.get("count", 10))
+        payload["provider"] = payload.get("provider") or "zaxira"
+        payload["ok"] = True
+    return payload
+
 class QuizHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
@@ -592,11 +606,6 @@ class QuizHandler(BaseHTTPRequestHandler):
                 room = get_room(room_id)
                 room["slides_deck"] = slides
                 room["slides_topic"] = topic
-                _sl = data.get("slides") if isinstance(data, dict) else (data if isinstance(data, list) else [])
-                if not _sl:
-                    _sl = _safe_slides([], body.get("topic", "Taqdimot"), body.get("slide_count", 8))
-                    provider = provider or "zaxira"
-                if isinstance(data, dict): data["slides"] = _sl
                 return self._send_json({"ok": True, "slides": slides, "provider": provider})
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, 500)
