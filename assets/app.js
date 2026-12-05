@@ -1298,3 +1298,58 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
     }
   }, true);
 })();
+
+(() => {
+  const CONSENT_KEY = "jeo_analytics_consent_v1";
+  const VID_KEY = "jeo_visitor_id_v1";
+
+  function getVid() {
+    let id = localStorage.getItem(VID_KEY);
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+      localStorage.setItem(VID_KEY, id);
+    }
+    return id;
+  }
+
+  function sendEvent(eventType) {
+    if (localStorage.getItem(CONSENT_KEY) !== "yes") return;
+    const params = new URLSearchParams(location.search);
+    const nameEl = document.querySelector("[data-user-name]");
+    const userName = (nameEl && nameEl.textContent || localStorage.getItem("jeo_user_name") || "").trim();
+    const payload = {
+      consent: true,
+      visitor_id: getVid(),
+      path: location.pathname + (location.hash || ""),
+      event_type: eventType,
+      user_name: userName,
+      room_id: params.get("room") || "",
+    };
+    navigator.sendBeacon?.(
+      "/api/monitor/collect",
+      new Blob([JSON.stringify(payload)], { type: "application/json" })
+    );
+  }
+
+  window.setJeoAnalyticsConsent = (allowed) => {
+    localStorage.setItem(CONSENT_KEY, allowed ? "yes" : "no");
+    if (!allowed) localStorage.removeItem(VID_KEY);
+    document.getElementById("jeo-consent-bar")?.remove();
+    if (allowed) sendEvent("view");
+  };
+
+  if (!localStorage.getItem(CONSENT_KEY)) {
+    const bar = document.createElement("div");
+    bar.id = "jeo-consent-bar";
+    bar.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:9999;max-width:340px;background:#0f172a;color:#f8fafc;padding:12px 14px;border-radius:12px;font:13px/1.4 system-ui;box-shadow:0 10px 28px rgba(0,0,0,.28)";
+    bar.innerHTML = 'Statistika uchun sahifa va qurilma turi rozilik bilan saqlanadi (shaxsiy fayl/kontakt olinmaydi). <div style="margin-top:8px;display:flex;gap:8px"><button id="jeo-c-yes" style="padding:5px 10px;border:0;border-radius:8px;background:#22c55e;color:#052e16;font-weight:600;cursor:pointer">Roziman</button><button id="jeo-c-no" style="padding:5px 10px;border:1px solid #475569;border-radius:8px;background:transparent;color:#e2e8f0;cursor:pointer">Rad etaman</button></div>';
+    document.body.appendChild(bar);
+    bar.querySelector("#jeo-c-yes").onclick = () => window.setJeoAnalyticsConsent(true);
+    bar.querySelector("#jeo-c-no").onclick = () => window.setJeoAnalyticsConsent(false);
+  }
+
+  sendEvent("view");
+  setInterval(() => {
+    if (document.visibilityState === "visible") sendEvent("ping");
+  }, 45000);
+})();
