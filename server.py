@@ -54,7 +54,7 @@ def build_default_jeopardy() -> dict:
         "categories": [
             {
                 "title": "Umumiy Bilim",
-                "questions": [
+                "questions": _safe_quiz_questions([, body.get("topic", "Mavzu"), body.get("count", 8))
                     {"points": 100, "q": "O'zbekiston Respublikasining poytaxti qaysi shahar?", "options": ["Samarqand", "Toshkent", "Buxoro", "Andijon"], "answer": "Toshkent", "explanation": "Toshkent O'zbekistonning poytaxti.", "used": False},
                     {"points": 200, "q": "Quyosh sistemasidagi eng katta sayyora qaysi?", "options": ["Mars", "Saturn", "Yupiter", "Neptun"], "answer": "Yupiter", "explanation": "Yupiter massasi barcha sayyoralar yig'indisidan katta.", "used": False},
                     {"points": 300, "q": "Inson tanasidagi eng katta organ qaysi?", "options": ["Jigar", "Teri", "O'pka", "Yurak"], "answer": "Teri", "explanation": "Teri tana yuzasini qoplaydigan eng katta organ.", "used": False},
@@ -64,7 +64,7 @@ def build_default_jeopardy() -> dict:
             },
             {
                 "title": "Matematika va Mantiq",
-                "questions": [
+                "questions": _safe_quiz_questions([, body.get("topic", "Mavzu"), body.get("count", 8))
                     {"points": 100, "q": "15 ning kvadrati nechaga teng?", "options": ["215", "225", "235", "245"], "answer": "225", "explanation": "15 × 15 = 225.", "used": False},
                     {"points": 200, "q": "Uchburchakning ichki burchaklari yig'indisi necha gradus?", "options": ["90°", "180°", "270°", "360°"], "answer": "180°", "explanation": "Yevklid geometriyasida 180°.", "used": False},
                     {"points": 300, "q": "Eng kichik tub son qaysi?", "options": ["0", "1", "2", "3"], "answer": "2", "explanation": "2 yagona juft tub son.", "used": False},
@@ -74,7 +74,7 @@ def build_default_jeopardy() -> dict:
             },
             {
                 "title": "Texnologiya",
-                "questions": [
+                "questions": _safe_quiz_questions([, body.get("topic", "Mavzu"), body.get("count", 8))
                     {"points": 100, "q": "Python dasturlash tilini kim yaratgan?", "options": ["Guido van Rossum", "Elon Musk", "Bill Gates", "Linus Torvalds"], "answer": "Guido van Rossum", "explanation": "1991-yilda Guido van Rossum yaratgan.", "used": False},
                     {"points": 200, "q": "HTML nima uchun ishlatiladi?", "options": ["Ma'lumotlar bazasi", "Veb-sahifa tuzilmasi", "Video montaj", "Antivirus"], "answer": "Veb-sahifa tuzilmasi", "explanation": "HyperText Markup Language.", "used": False},
                     {"points": 300, "q": "CPU nimaning qisqartmasi?", "options": ["Central Processing Unit", "Computer Personal Unit", "Control Program Utility", "Central Power Unit"], "answer": "Central Processing Unit", "explanation": "Markaziy protsessor.", "used": False},
@@ -84,7 +84,7 @@ def build_default_jeopardy() -> dict:
             },
             {
                 "title": "Tarix va Madaniyat",
-                "questions": [
+                "questions": _safe_quiz_questions([, body.get("topic", "Mavzu"), body.get("count", 8))
                     {"points": 100, "q": "Alisher Navoiy qaysi shaharda tug'ilgan?", "options": ["Samarqand", "Hirot", "Buxoro", "Toshkent"], "answer": "Hirot", "explanation": "1441-yil Hirotda tug'ilgan.", "used": False},
                     {"points": 200, "q": "Mirzo Ulug'bek rasadxonasi qaysi shaharda joylashgan?", "options": ["Xiva", "Samarqand", "Shahrisabz", "Termiz"], "answer": "Samarqand", "explanation": "Samarqandda 1420-yillarda qurilgan.", "used": False},
                     {"points": 300, "q": "«Al-Jabr val-Muqobala» asarining muallifi kim?", "options": ["Ibn Sino", "Al-Xorazmiy", "Beruniy", "Forobiy"], "answer": "Al-Xorazmiy", "explanation": "Muhammad ibn Muso al-Xorazmiy.", "used": False},
@@ -329,6 +329,45 @@ def _fallback_slides_from_topic(topic: str, count: int) -> list:
     return slides
 
 
+
+def _safe_slides(slides, topic, count):
+    if isinstance(slides, list) and len(slides) > 0:
+        return slides
+    clean = (topic or "Taqdimot").splitlines()[0].strip()[:80] or "Taqdimot"
+    n = max(3, min(15, int(count or 5)))
+    out = []
+    for i in range(1, n + 1):
+        out.append({
+            "slide_num": i,
+            "layout": "agenda_3col" if i == 1 else ("summary" if i == n else "definition_formula"),
+            "title": clean if i == 1 else f"{clean} — {i}-qism",
+            "subtitle": "jeo quiz",
+            "definition": f"{clean} mavzusi bo'yicha {i}-asosiy tushuncha va tahlil.",
+            "formula_box": {"expression": f"Asosiy qoida #{i}", "legend": ["1-omil", "2-omil"]},
+            "cards": [
+                {"badge": "1", "title": "Mohiyat", "text": f"{clean} ning asosiy belgisi.", "tone": "blue"},
+                {"badge": "2", "title": "Hisoblash", "text": "Ma'lumotlar asosida taqqoslash.", "tone": "green"},
+                {"badge": "3", "title": "Qo'llash", "text": "Amaliy misolda tekshirish.", "tone": "gold"},
+            ],
+            "conclusion": f"Xulosa: {clean} ({i}/{n}) — jeo quiz",
+        })
+    return out
+
+def _safe_quiz_questions(questions, topic, count):
+    if isinstance(questions, list) and len(questions) > 0:
+        return questions
+    clean = (topic or "Mavzu").splitlines()[0].strip()[:60] or "Mavzu"
+    n = max(4, min(20, int(count or 8)))
+    return [
+        {
+            "q": f"{clean} bo'yicha {i}-savol: asosiy ko'rsatkich nimani bildiradi?",
+            "options": ["Tarqalish yoki farq darajasini", "Faqat tartib raqamini", "Fayl hajmini", "Vaqt zonasini"],
+            "answer": "Tarqalish yoki farq darajasini",
+            "explanation": f"{clean} mavzusida ko'rsatkichlar orasidagi farq baholanadi."
+        }
+        for i in range(1, n + 1)
+    ]
+
 class QuizHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
@@ -553,7 +592,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                 room = get_room(room_id)
                 room["slides_deck"] = slides
                 room["slides_topic"] = topic
-                return self._send_json({"ok": True, "slides": slides, "provider": provider})
+                return self._send_json({"ok": True, "slides": _safe_slides(slides, body.get("topic", "Taqdimot"), body.get("count", 5)), "provider": provider})
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, 500)
 
@@ -573,7 +612,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                 return self._send_json({"ok": False, "error": "Material topilmadi"}, 404)
             room = get_room(room_id)
             if item.get("item_type") == "slides":
-                room["slides_deck"] = (item.get("payload") or {}).get("slides") or []
+                _safe_slides(room["slides_deck"] = (item.get("payload") or {, body.get("topic", "Taqdimot"), body.get("count", 5))}).get("slides") or []
                 room["slides_topic"] = item.get("topic") or item.get("title") or ""
             else:
                 room["mode"] = item.get("mode") or "jeopardy"

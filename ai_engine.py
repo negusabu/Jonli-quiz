@@ -129,8 +129,8 @@ def call_ai_json(prompt: str, system_prompt: str = "") -> tuple:
     for prov in providers_order:
         if prov == "gemini" and GEMINI_API_KEY:
             models = [
-                settings.get("gemini_model") or "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
+                settings.get("gemini_model") or "gemini-2.0-flash",
+                "gemini-2.0-flash-lite",
                 "gemini-2.0-flash",
             ]
             for model in dict.fromkeys(models):
