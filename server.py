@@ -307,6 +307,28 @@ def _extract_uploaded_text(filename: str, b64_data: str, raw_text: str = "") -> 
     return extracted[:14000]
 
 
+
+def _fallback_slides_from_topic(topic: str, count: int) -> list:
+    clean_t = (topic or "Taqdimot").split("\n")[0][:80]
+    slides = []
+    for i in range(1, max(3, min(15, int(count or 6))) + 1):
+        slides.append({
+            "slide_num": i,
+            "layout": "agenda_3col" if i == 1 else ("summary" if i == count else "definition_formula"),
+            "title": f"{clean_t} — {i}-bo'lim" if i > 1 else clean_t,
+            "subtitle": "Akademik tahlil va asosiy tushunchalar",
+            "definition": f"{clean_t} mavzusi bo'yicha {i}-bosqich nazariy va amaliy tahlil ma'lumotlari.",
+            "formula_box": {"expression": f"Asosiy qoida #{i}", "legend": ["1-ko'rsatkich", "2-ko'rsatkich"]},
+            "cards": [
+                {"badge": "1", "title": "Asosiy mohiyat", "text": f"{clean_t} ning muhim jihatlari va tarkibiy qismlari.", "tone": "blue"},
+                {"badge": "2", "title": "Amaliy tahlil", "text": "Statistik ko'rsatkichlar va real misollar asosida baholash.", "tone": "green"},
+                {"badge": "3", "title": "Natija", "text": "Samaradorlikni oshirish bo'yicha asosiy xulosalar.", "tone": "gold"}
+            ],
+            "conclusion": f"Xulosa: {clean_t} bo'yicha {i}-slayd yakuni."
+        })
+    return slides
+
+
 class QuizHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
