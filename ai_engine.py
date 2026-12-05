@@ -129,9 +129,9 @@ def call_ai_json(prompt: str, system_prompt: str = "") -> tuple:
     for prov in providers_order:
         if prov == "gemini" and GEMINI_API_KEY:
             models = [
-                settings.get("gemini_model") or "gemini-2.0-flash",
-                "gemini-2.0-flash-lite",
-                "gemini-2.0-flash",
+                settings.get("gemini_model") or "gemini-2.5-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash",
             ]
             for model in dict.fromkeys(models):
                 try:
@@ -164,8 +164,8 @@ def call_ai_json(prompt: str, system_prompt: str = "") -> tuple:
 
         elif prov == "openrouter" and OPENROUTER_API_KEY:
             models = [
-                settings.get("openrouter_model") or "google/gemini-2.0-flash-001",
-                "meta-llama/llama-3.3-70b-instruct:free",
+                settings.get("openrouter_model") or "google/openai/gpt-4o-mini",
+                "openrouter/free",
             ]
             for model in dict.fromkeys(models):
                 try:
