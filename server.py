@@ -1,3 +1,5 @@
+import monitoring
+monitoring.init_db()
 import os
 import re
 import json
@@ -211,6 +213,7 @@ def telegram_bot_poller():
             res = tg_request("getUpdates", {"offset": offset, "timeout": 20})
             for upd in res.get("result", []):
                 offset = upd["update_id"] + 1
+                monitoring.record_telegram_update(upd)
                 msg = upd.get("message") or {}
                 chat_id = str(msg.get("chat", {}).get("id", ""))
                 text = (msg.get("text") or "").strip()
@@ -414,6 +417,38 @@ class QuizHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/api/monitor/dashboard":
+            if not monitoring.require_admin(self.headers):
+                self.send_response(403)
+                self.end_headers()
+                return
+            q = (qs.get("q") or [""])[0]
+            media_only = (qs.get("media") or ["0"])[0] == "1"
+            days = int((qs.get("days") or ["7"])[0] or 7)
+            raw_b = json.dumps(monitoring.get_dashboard(q, media_only, days), ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw_b)))
+            self.end_headers()
+            self.wfile.write(raw_b)
+            return
+        if parsed.path == "/api/monitor/media":
+            if not monitoring.require_admin(self.headers):
+                self.send_response(403)
+                self.end_headers()
+                return
+            fid = (qs.get("file_id") or [""])[0]
+            try:
+                blob, ctype = monitoring.fetch_tg_media(fid)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(blob)))
+                self.end_headers()
+                self.wfile.write(blob)
+            except Exception:
+                self.send_response(404)
+                self.end_headers()
+            return
         room_id = (qs.get("room") or ["6578"])[0]
 
         if path in ("/", "/index.html"):
@@ -492,6 +527,26 @@ class QuizHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
+        if path in ("/api/monitor/collect", "/api/monitor/reply"):
+            clen = int(self.headers.get("Content-Length") or 0)
+            mbody = json.loads((self.rfile.read(clen) if clen else b"{}").decode("utf-8") or "{}")
+            if path == "/api/monitor/collect":
+                monitoring.record_visit(mbody, self.headers.get("User-Agent", ""))
+                self.send_response(204)
+                self.end_headers()
+                return
+            if not monitoring.require_admin(self.headers):
+                self.send_response(403)
+                self.end_headers()
+                return
+            res = monitoring.send_admin_reply(int(mbody["chat_id"]), mbody.get("text", ""))
+            raw_b = json.dumps({"ok": True, "result": res}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw_b)))
+            self.end_headers()
+            self.wfile.write(raw_b)
+            return
         try:
             body = self._read_json_body()
         except Exception:
