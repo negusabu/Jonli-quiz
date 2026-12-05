@@ -803,4 +803,146 @@ async function poll(){
 if (curPin) authRoom();
 setInterval(poll, 1100);
 </script>
+
+<!-- JEO_MONITOR_START -->
+<section id="jeo-monitor" style="max-width:1120px;margin:24px auto;padding:18px;background:#0f172a;color:#f8fafc;border-radius:16px;font:14px/1.45 system-ui">
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px">
+    <h2 style="margin:0;font-size:18px">Admin Monitoring</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="jm-key" type="password" placeholder="ADMIN_MONITOR_KEY" style="padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#f8fafc">
+      <button id="jm-login" style="padding:7px 12px;border:0;border-radius:8px;background:#22c55e;color:#052e16;font-weight:700;cursor:pointer">Kirish</button>
+      <button id="jm-notif" style="padding:7px 10px;border:1px solid #334155;border-radius:8px;background:transparent;color:#cbd5e1;cursor:pointer">Bildirishnoma</button>
+    </div>
+  </div>
+  <div id="jm-toast" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:600"></div>
+  <div id="jm-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px"></div>
+  <div id="jm-chart" style="display:flex;align-items:flex-end;gap:6px;height:96px;padding:10px;background:#1e293b;border-radius:12px;margin-bottom:16px"></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:18px">
+    <div id="jm-pages" style="background:#1e293b;padding:12px;border-radius:12px"></div>
+    <div id="jm-devices" style="background:#1e293b;padding:12px;border-radius:12px"></div>
+    <div id="jm-users" style="background:#1e293b;padding:12px;border-radius:12px"></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <input id="jm-q" placeholder="Ism, @username, chat_id, matn..." style="flex:1;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#f8fafc">
+    <select id="jm-days" style="padding:7px 10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#f8fafc">
+      <option value="1">1 kun</option><option value="7" selected>7 kun</option><option value="30">30 kun</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:6px;padding:0 6px"><input id="jm-media" type="checkbox"> Faqat media</label>
+  </div>
+  <div id="jm-msgs" style="display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto"></div>
+</section>
+<script>
+(() => {
+  const SKEY = "jeo_admin_monitor_key";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  let lastMsgId = 0, timer = null;
+  const mediaUrls = new Map();
+
+  $("jm-key").value = sessionStorage.getItem(SKEY) || "";
+  $("jm-login").onclick = () => {
+    sessionStorage.setItem(SKEY, $("jm-key").value.trim());
+    load();
+    clearInterval(timer);
+    timer = setInterval(load, 5000);
+  };
+  $("jm-notif").onclick = () => window.Notification?.requestPermission?.();
+  ["jm-q", "jm-days", "jm-media"].forEach((id) => $(id).addEventListener("input", load));
+
+  async function loadMedia(fileId, box) {
+    const key = sessionStorage.getItem(SKEY) || "";
+    if (!mediaUrls.has(fileId)) {
+      const r = await fetch("/api/monitor/media?file_id=" + encodeURIComponent(fileId), { headers: { "X-Admin-Key": key } });
+      if (!r.ok) { box.textContent = "Media yuklanmadi"; return; }
+      const blob = await r.blob();
+      mediaUrls.set(fileId, { url: URL.createObjectURL(blob), type: blob.type });
+    }
+    const { url, type } = mediaUrls.get(fileId);
+    box.innerHTML = type.startsWith("image/")
+      ? `<img src="${url}" style="max-width:260px;border-radius:8px;margin-top:6px">`
+      : type.startsWith("video/")
+      ? `<video src="${url}" controls style="max-width:280px;border-radius:8px;margin-top:6px"></video>`
+      : `<a href="${url}" download style="color:#38bdf8">Faylni ochish / yuklash</a>`;
+  }
+
+  async function load() {
+    const key = sessionStorage.getItem(SKEY) || "";
+    if (!key) return;
+    const u = `/api/monitor/dashboard?q=${encodeURIComponent($("jm-q").value)}&media=${$("jm-media").checked ? 1 : 0}&days=${$("jm-days").value}`;
+    const r = await fetch(u, { headers: { "X-Admin-Key": key } });
+    if (!r.ok) { $("jm-kpis").innerHTML = "<div>Kalit noto'g'ri (403)</div>"; return; }
+    const d = await r.json();
+
+    const kpis = [
+      ["Hozir faol", d.active_now],
+      ["Kunlik (unikal)", `${d.day.views} (${d.day.uniques})`],
+      ["Haftalik (unikal)", `${d.week.views} (${d.week.uniques})`],
+      ["Oylik (unikal)", `${d.month.views} (${d.month.uniques})`],
+      ["Takroriy (30k)", d.returning_30d],
+    ];
+    $("jm-kpis").innerHTML = kpis.map(([k, v]) =>
+      `<div style="background:#1e293b;padding:10px 12px;border-radius:12px"><div style="color:#94a3b8;font-size:12px">${k}</div><div style="font-size:20px;font-weight:700">${esc(v)}</div></div>`
+    ).join("");
+
+    const maxV = Math.max(1, ...d.daily_series.map((x) => x.views || 0));
+    $("jm-chart").innerHTML = d.daily_series.length
+      ? d.daily_series.map((x) => `<div title="${esc(x.day)}: ${x.views}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="width:100%;height:${Math.max(6, Math.round((x.views / maxV) * 68))}px;background:#38bdf8;border-radius:6px 6px 0 0"></div><span style="font-size:10px;color:#94a3b8">${esc(x.day.slice(5))}</span></div>`).join("")
+      : `<span style="color:#94a3b8">Hali tashrif ma'lumoti yo'q</span>`;
+
+    $("jm-pages").innerHTML = `<b>Top sahifalar</b>` + (d.top_pages.map((p) => `<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${esc(p.path)}</span><b>${p.views}</b></div>`).join("") || "<div style='color:#94a3b8'>—</div>");
+    const dev = d.devices.map((x) => `${esc(x.device)}: <b>${x.count}</b>`).join(" · ") || "—";
+    const brw = d.browsers.map((x) => `${esc(x.browser)}: <b>${x.count}</b>`).join(" · ") || "—";
+    $("jm-devices").innerHTML = `<b>Qurilma</b><div style="margin:4px 0 8px">${dev}</div><b>Brauzer</b><div style="margin-top:4px">${brw}</div>`;
+    $("jm-users").innerHTML = `<b>Profili borlar</b>` + (d.signed_users.map((u) => `<div style="display:flex;justify-content:space-between;margin-top:4px"><span>${esc(u.user_name)}</span><span style="color:#94a3b8">${esc(u.room_id || "-")}</span></div>`).join("") || "<div style='color:#94a3b8'>—</div>");
+
+    const topIn = d.messages.find((m) => m.direction === "in");
+    if (topIn && lastMsgId && topIn.id > lastMsgId) {
+      const note = `Yangi TG xabar: ${topIn.full_name || topIn.chat_id} — ${topIn.text || topIn.media_type}`;
+      $("jm-toast").textContent = note;
+      $("jm-toast").style.display = "block";
+      if (window.Notification?.permission === "granted") new Notification("Jeo Quiz", { body: note });
+    }
+    if (topIn) lastMsgId = Math.max(lastMsgId, topIn.id);
+
+    $("jm-msgs").innerHTML = d.messages.map((m) => {
+      const t = new Date(m.created_at * 1000).toLocaleString();
+      const who = `${esc(m.full_name || "Noma'lum")} ${m.username ? "@" + esc(m.username) : ""} · ID:${m.chat_id}`;
+      return `<div style="padding:10px 12px;border-radius:12px;background:${m.direction === "out" ? "#172554" : "#1e293b"}">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#94a3b8"><span>${who}</span><span>${esc(t)}</span></div>
+        <div style="margin-top:4px">${esc(m.text || (m.media_type ? "[" + m.media_type + "]" : ""))}</div>
+        ${m.file_id ? `<div style="margin-top:6px"><button data-fid="${esc(m.file_id)}" style="padding:4px 8px;border-radius:6px;border:1px solid #475569;background:transparent;color:#38bdf8;cursor:pointer">Mediani ko'rish (${esc(m.media_type)})</button><div class="jm-mbox"></div></div>` : ""}
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <input data-rinp="${m.chat_id}" placeholder="Javob yozish..." style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#f8fafc">
+          <button data-reply="${m.chat_id}" style="padding:5px 10px;border:0;border-radius:6px;background:#38bdf8;color:#082f49;font-weight:700;cursor:pointer">Yuborish</button>
+        </div>
+      </div>`;
+    }).join("") || `<div style="color:#94a3b8">Telegram xabarlari hali yo'q</div>`;
+
+    $("jm-msgs").querySelectorAll("[data-fid]").forEach((btn) => {
+      btn.onclick = () => loadMedia(btn.dataset.fid, btn.nextElementSibling);
+    });
+    $("jm-msgs").querySelectorAll("[data-reply]").forEach((btn) => {
+      btn.onclick = async () => {
+        const cid = Number(btn.dataset.reply);
+        const inp = $("jm-msgs").querySelector(`[data-rinp="${cid}"]`);
+        if (!inp.value.trim()) return;
+        await fetch("/api/monitor/reply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Admin-Key": sessionStorage.getItem(SKEY) || "" },
+          body: JSON.stringify({ chat_id: cid, text: inp.value.trim() }),
+        });
+        inp.value = "";
+        load();
+      };
+    });
+  }
+
+  if (sessionStorage.getItem(SKEY)) {
+    load();
+    timer = setInterval(load, 5000);
+  }
+})();
+</script>
+<!-- JEO_MONITOR_END -->
+
 </body></html>
