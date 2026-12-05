@@ -1209,3 +1209,92 @@ function readFileAsBase64(file) {
   };
   window.apiPost._filePatched = true;
 })();
+
+
+// === V5: ALOHIDA XONA, SHAXSIY PROFIL VA ZAXIRA AI GENERATOR ===
+(function initIsolatedRoomAndProfile() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.get("room")) {
+    let myRoom = localStorage.getItem("jeo_my_room");
+    if (!myRoom || myRoom === "6578") {
+      myRoom = String(Math.floor(1000 + Math.random() * 9000));
+      localStorage.setItem("jeo_my_room", myRoom);
+    }
+    if (typeof APP !== "undefined") APP.roomId = myRoom;
+    url.searchParams.set("room", myRoom);
+    window.history.replaceState({}, "", url.toString());
+  }
+})();
+
+const _origRenderAll = window.renderAll;
+if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
+  window.renderAll = function() {
+    _origRenderAll.apply(this, arguments);
+    if (typeof applyLocalGuestProfile === "function") applyLocalGuestProfile();
+  };
+  window.renderAll._v5 = true;
+}
+
+
+// === V7: XONA VA PROFILNI MAJBURIY SINXRONLASH ===
+(function syncRoomAndProfileV7() {
+  function getRoom() {
+    const url = new URL(window.location.href);
+    let r = (url.searchParams.get("room") || "").replace(/[^0-9A-Za-z]/g, "");
+    if (!r || r === "6578") {
+      r = localStorage.getItem("jeo_my_room") || "";
+      if (!r || r === "6578") {
+        r = String(Math.floor(1000 + Math.random() * 9000));
+        localStorage.setItem("jeo_my_room", r);
+      }
+      url.searchParams.set("room", r);
+      window.history.replaceState({}, "", url.toString());
+    } else {
+      localStorage.setItem("jeo_my_room", r);
+    }
+    return r;
+  }
+
+  function applyAll() {
+    const r = getRoom();
+    if (typeof APP !== "undefined") APP.roomId = r;
+
+    const topRoom = document.getElementById("topbar-room");
+    const liveRoom = document.getElementById("live-room-code");
+    if (topRoom && topRoom.textContent !== "#" + r) topRoom.textContent = "#" + r;
+    if (liveRoom && liveRoom.textContent !== "#" + r) liveRoom.textContent = "#" + r;
+
+    const savedName = (localStorage.getItem("jeo_user_name") || "").trim();
+    const savedRole = (localStorage.getItem("jeo_user_role") || "").trim();
+    const nameEl = document.getElementById("sidebar-user-name");
+    const roleEl = document.getElementById("sidebar-user-role");
+    const avEl = document.getElementById("sidebar-avatar");
+    const welcomeEl = document.getElementById("dash-welcome-name");
+
+    const nm = savedName || "Kirish / Ismingiz";
+    const rl = savedName ? (savedRole || "Ishtirokchi") : "Profilni sozlash";
+    const av = savedName ? savedName[0].toUpperCase() : "?";
+    const wl = savedName || "Mehmon";
+
+    if (nameEl && nameEl.textContent !== nm) nameEl.textContent = nm;
+    if (roleEl && roleEl.textContent !== rl) roleEl.textContent = rl;
+    if (avEl && avEl.textContent !== av) avEl.textContent = av;
+    if (welcomeEl && welcomeEl.textContent !== wl) welcomeEl.textContent = wl;
+  }
+
+  applyAll();
+  setInterval(applyAll, 400);
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#btn-new-room")) {
+      const fresh = String(Math.floor(1000 + Math.random() * 9000));
+      localStorage.setItem("jeo_my_room", fresh);
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", fresh);
+      window.history.replaceState({}, "", url.toString());
+      if (typeof APP !== "undefined") APP.roomId = fresh;
+      applyAll();
+      if (typeof bootstrap === "function") bootstrap();
+    }
+  }, true);
+})();
