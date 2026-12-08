@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "count": 10,
+  "version": "1.2",
+  "count": 74,
   "templates": [
     {
       "id": "001",
@@ -360,6 +360,1756 @@
         "menejment",
         "innovatsiyalar",
         "iqtisodiyot"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "011",
+      "file": "template_011.pptx",
+      "name": "Design Template 011",
+      "category": "custom",
+      "slides": 21,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman",
+        "Epilogue",
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "012",
+      "file": "template_012.pptx",
+      "name": "Design Template 012",
+      "category": "custom",
+      "slides": 15,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "013",
+      "file": "template_013.pptx",
+      "name": "Design Template 013",
+      "category": "custom",
+      "slides": 15,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "014",
+      "file": "template_014.pptx",
+      "name": "Design Template 014",
+      "category": "custom",
+      "slides": 7,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "015",
+      "file": "template_015.pptx",
+      "name": "Design Template 015",
+      "category": "custom",
+      "slides": 8,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "DM Serif Display",
+        "Open Sauce",
+        "Open Sauce Bold"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "016",
+      "file": "template_016.pptx",
+      "name": "Design Template 016",
+      "category": "custom",
+      "slides": 12,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Plus Jakarta Sans",
+        "Fraunces"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "017",
+      "file": "template_017.pptx",
+      "name": "Design Template 017",
+      "category": "custom",
+      "slides": 56,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "018",
+      "file": "template_018.pptx",
+      "name": "Design Template 018",
+      "category": "custom",
+      "slides": 56,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "019",
+      "file": "template_019.pptx",
+      "name": "Design Template 019",
+      "category": "custom",
+      "slides": 10,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "020",
+      "file": "template_020.pptx",
+      "name": "Design Template 020",
+      "category": "custom",
+      "slides": 10,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "021",
+      "file": "template_021.pptx",
+      "name": "Design Template 021",
+      "category": "custom",
+      "slides": 9,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "022",
+      "file": "template_022.pptx",
+      "name": "Design Template 022",
+      "category": "custom",
+      "slides": 6,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "023",
+      "file": "template_023.pptx",
+      "name": "Design Template 023",
+      "category": "custom",
+      "slides": 8,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "DM Serif Display",
+        "Open Sauce",
+        "Open Sauce Bold"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "024",
+      "file": "template_024.pptx",
+      "name": "Design Template 024",
+      "category": "custom",
+      "slides": 8,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Helvetica",
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "025",
+      "file": "template_025.pptx",
+      "name": "Design Template 025",
+      "category": "custom",
+      "slides": 5,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "026",
+      "file": "template_026.pptx",
+      "name": "Design Template 026",
+      "category": "custom",
+      "slides": 10,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman",
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "027",
+      "file": "template_027.pptx",
+      "name": "Design Template 027",
+      "category": "custom",
+      "slides": 7,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Arial",
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "028",
+      "file": "template_028.pptx",
+      "name": "Design Template 028",
+      "category": "custom",
+      "slides": 17,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "029",
+      "file": "template_029.pptx",
+      "name": "Design Template 029",
+      "category": "custom",
+      "slides": 17,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "030",
+      "file": "template_030.pptx",
+      "name": "Design Template 030",
+      "category": "custom",
+      "slides": 11,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "031",
+      "file": "template_031.pptx",
+      "name": "Design Template 031",
+      "category": "custom",
+      "slides": 23,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Algerian",
+        "Arial Black",
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "032",
+      "file": "template_032.pptx",
+      "name": "Design Template 032",
+      "category": "custom",
+      "slides": 16,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "033",
+      "file": "template_033.pptx",
+      "name": "Design Template 033",
+      "category": "custom",
+      "slides": 14,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman",
+        "TimesNewRomanPSMT",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "034",
+      "file": "template_034.pptx",
+      "name": "Design Template 034",
+      "category": "custom",
+      "slides": 40,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "035",
+      "file": "template_035.pptx",
+      "name": "Design Template 035",
+      "category": "custom",
+      "slides": 36,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "036",
+      "file": "template_036.pptx",
+      "name": "Design Template 036",
+      "category": "custom",
+      "slides": 21,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Algerian",
+        "Arial Black",
+        "Arial Rounded MT Bold"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "037",
+      "file": "template_037.pptx",
+      "name": "Design Template 037",
+      "category": "custom",
+      "slides": 30,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "038",
+      "file": "template_038.pptx",
+      "name": "Design Template 038",
+      "category": "custom",
+      "slides": 9,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "039",
+      "file": "template_039.pptx",
+      "name": "Design Template 039",
+      "category": "custom",
+      "slides": 15,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman",
+        "TimesNewRomanPSMT",
+        "TimesNewRomanPS-BoldMT"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "040",
+      "file": "template_040.pptx",
+      "name": "Design Template 040",
+      "category": "custom",
+      "slides": 23,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Algerian",
+        "Arial Black",
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "041",
+      "file": "template_041.pptx",
+      "name": "Design Template 041",
+      "category": "custom",
+      "slides": 16,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "042",
+      "file": "template_042.pptx",
+      "name": "Design Template 042",
+      "category": "custom",
+      "slides": 14,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman",
+        "TimesNewRomanPSMT",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "043",
+      "file": "template_043.pptx",
+      "name": "Design Template 043",
+      "category": "custom",
+      "slides": 40,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "044",
+      "file": "template_044.pptx",
+      "name": "Design Template 044",
+      "category": "custom",
+      "slides": 36,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "045",
+      "file": "template_045.pptx",
+      "name": "Design Template 045",
+      "category": "custom",
+      "slides": 21,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Algerian",
+        "Arial Black",
+        "Arial Rounded MT Bold"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "046",
+      "file": "template_046.pptx",
+      "name": "Design Template 046",
+      "category": "custom",
+      "slides": 30,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baskerville Old Face",
+        "Algerian",
+        "Arial Black"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "047",
+      "file": "template_047.pptx",
+      "name": "Design Template 047",
+      "category": "custom",
+      "slides": 9,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "048",
+      "file": "template_048.pptx",
+      "name": "Design Template 048",
+      "category": "custom",
+      "slides": 15,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman",
+        "TimesNewRomanPSMT",
+        "TimesNewRomanPS-BoldMT"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "049",
+      "file": "template_049.pptx",
+      "name": "Design Template 049",
+      "category": "custom",
+      "slides": 8,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "050",
+      "file": "template_050.pptx",
+      "name": "Design Template 050",
+      "category": "custom",
+      "slides": 15,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "051",
+      "file": "template_051.pptx",
+      "name": "Design Template 051",
+      "category": "custom",
+      "slides": 14,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "052",
+      "file": "template_052.pptx",
+      "name": "Design Template 052",
+      "category": "custom",
+      "slides": 10,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Baloo 2 Bold",
+        "Nunito Bold",
+        "Nunito SemiBold"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "053",
+      "file": "template_053.pptx",
+      "name": "Design Template 053",
+      "category": "custom",
+      "slides": 5,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "054",
+      "file": "template_054.pptx",
+      "name": "Design Template 054",
+      "category": "custom",
+      "slides": 10,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "055",
+      "file": "template_055.pptx",
+      "name": "Design Template 055",
+      "category": "custom",
+      "slides": 12,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "056",
+      "file": "template_056.pptx",
+      "name": "Design Template 056",
+      "category": "custom",
+      "slides": 56,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "057",
+      "file": "template_057.pptx",
+      "name": "Design Template 057",
+      "category": "custom",
+      "slides": 4,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "058",
+      "file": "template_058.pptx",
+      "name": "Design Template 058",
+      "category": "custom",
+      "slides": 7,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "059",
+      "file": "template_059.pptx",
+      "name": "Design Template 059",
+      "category": "custom",
+      "slides": 9,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "060",
+      "file": "template_060.pptx",
+      "name": "Design Template 060",
+      "category": "custom",
+      "slides": 9,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "061",
+      "file": "template_061.pptx",
+      "name": "Design Template 061",
+      "category": "custom",
+      "slides": 7,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "062",
+      "file": "template_062.pptx",
+      "name": "Design Template 062",
+      "category": "custom",
+      "slides": 13,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Inter"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "063",
+      "file": "template_063.pptx",
+      "name": "Design Template 063",
+      "category": "custom",
+      "slides": 7,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Arial",
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "064",
+      "file": "template_064.pptx",
+      "name": "Design Template 064",
+      "category": "custom",
+      "slides": 17,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "065",
+      "file": "template_065.pptx",
+      "name": "Design Template 065",
+      "category": "custom",
+      "slides": 11,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Times New Roman"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "066",
+      "file": "template_066.pptx",
+      "name": "Design Template 066",
+      "category": "custom",
+      "slides": 8,
+      "palette": [
+        "0F2C67",
+        "1D4ED8",
+        "F59E0B",
+        "FFFFFF",
+        "F1F5F9"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "umumiy",
+        "ta'lim",
+        "iqtisodiyot",
+        "texnologiya",
+        "biznes"
+      ],
+      "placeholders": []
+    },
+    {
+      "id": "067",
+      "file": "template_067.pptx",
+      "name": "Academic Research",
+      "category": "academic",
+      "slides": 10,
+      "palette": [
+        "FFFFFF",
+        "1F3A5F",
+        "8B1E3F",
+        "1A1A1A",
+        "6B6B6B"
+      ],
+      "fonts": [
+        "Cambria",
+        "Calibri"
+      ],
+      "topics": [
+        "ilm-fan",
+        "ilmiy tadqiqotlar",
+        "tadqiqot",
+        "ta'lim",
+        "statistika"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "068",
+      "file": "template_068.pptx",
+      "name": "Swiss Grid Editorial",
+      "category": "swiss-editorial",
+      "slides": 10,
+      "palette": [
+        "F4F1EA",
+        "111111",
+        "FF4F00",
+        "7A7A7A",
+        "D8D3C7"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "madaniyat",
+        "tarix",
+        "tahlil",
+        "marketing",
+        "statistika"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "069",
+      "file": "template_069.pptx",
+      "name": "Dark Luxury",
+      "category": "dark-luxury",
+      "slides": 10,
+      "palette": [
+        "0B0B0C",
+        "C9A96E",
+        "F5F0E6",
+        "151517",
+        "8A8378"
+      ],
+      "fonts": [
+        "Georgia"
+      ],
+      "topics": [
+        "biznes",
+        "moliya",
+        "brend",
+        "san'at",
+        "premium"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "070",
+      "file": "template_070.pptx",
+      "name": "Infographic Master",
+      "category": "infographic",
+      "slides": 10,
+      "palette": [
+        "FFFFFF",
+        "00A8A8",
+        "FFC233",
+        "FF6B5B",
+        "22325A",
+        "7B5CFA"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "marketing",
+        "ta'lim",
+        "statistika",
+        "biznes",
+        "sog'liqni saqlash"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "071",
+      "file": "template_071.pptx",
+      "name": "Financial Report",
+      "category": "finance-report",
+      "slides": 10,
+      "palette": [
+        "0E3B2E",
+        "2E9E6A",
+        "C0392B",
+        "F2F5F3",
+        "5F6B73"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "moliya",
+        "iqtisodiyot",
+        "hisobot",
+        "biznes",
+        "investitsiya"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "072",
+      "file": "template_072.pptx",
+      "name": "Medical & Healthcare",
+      "category": "medical",
+      "slides": 10,
+      "palette": [
+        "F7FBFB",
+        "0F8B8D",
+        "1B4965",
+        "D8F3F0",
+        "E63946"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "tibbiyot",
+        "sog'liqni saqlash",
+        "farmatsevtika",
+        "ilmiy tadqiqotlar"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "073",
+      "file": "template_073.pptx",
+      "name": "Nature & Sustainability",
+      "category": "nature",
+      "slides": 10,
+      "palette": [
+        "F3EFE4",
+        "2F5D3A",
+        "7A9E5C",
+        "C9D8B6",
+        "8C5E3C"
+      ],
+      "fonts": [
+        "Georgia",
+        "Calibri"
+      ],
+      "topics": [
+        "ekologiya",
+        "barqaror rivojlanish",
+        "qishloq xo'jaligi",
+        "iqlim",
+        "energiya"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "074",
+      "file": "template_074.pptx",
+      "name": "Architecture & Real Estate",
+      "category": "architecture",
+      "slides": 10,
+      "palette": [
+        "EDEDEB",
+        "1E1E1E",
+        "B08D57",
+        "7D7D7D",
+        "FFFFFF"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "arxitektura",
+        "ko'chmas mulk",
+        "qurilish",
+        "shahar rejalashtirish"
       ],
       "placeholders": [
         "CHART",
