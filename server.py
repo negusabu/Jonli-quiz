@@ -482,6 +482,10 @@ class QuizHandler(BaseHTTPRequestHandler):
             with open(fpath, "rb") as f:
                 return self._send_bytes(f.read(), ctype)
 
+        if path == "/api/templates":
+            from slide_engine.template_selector import list_templates
+            return self._send_json({"ok": True, "templates": list_templates()})
+
         if path == "/api/bootstrap":
             return self._send_json({
                 "ok": True,
@@ -504,7 +508,7 @@ class QuizHandler(BaseHTTPRequestHandler):
             if not slides:
                 return self._send_json({"ok": False, "error": "Slaydlar hali yaratilmagan"}, 400)
             topic = room.get("slides_topic") or room.get("topic") or "Jeo_Quiz_Taqdimot"
-            pptx_data = build_pptx_bytes(slides, topic=topic)
+            pptx_data = build_pptx_bytes(slides, topic=topic, template_id=(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("template", [""])[0] or room.get("slides_template", "auto")), language=room.get("slides_lang", "uz"))
             return self._send_bytes(
                 pptx_data,
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -736,6 +740,8 @@ class QuizHandler(BaseHTTPRequestHandler):
                 room = get_room(room_id)
                 room["slides_deck"] = slides
                 room["slides_topic"] = base_topic
+                room["slides_template"] = (body.get("template_id") or "auto").strip()
+                room["slides_lang"] = lang
                 return self._send_json({
                     "ok": True,
                     "slides": slides,
@@ -795,7 +801,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                 if not slides:
                     return self._send_json({"ok": False, "error": "Slaydlar bo'sh"}, 400)
                 topic = room.get("slides_topic") or room.get("topic") or "Taqdimot"
-                pptx_bytes = build_pptx_bytes(slides, topic=topic)
+                pptx_bytes = build_pptx_bytes(slides, topic=topic, template_id=(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("template", [""])[0] or room.get("slides_template", "auto")), language=room.get("slides_lang", "uz"))
                 res = tg_send_file(chat_id, "Jeo_Quiz_Taqdimot.pptx", pptx_bytes, caption=f"📽️ {topic}")
                 return self._send_json({"ok": bool(res.get("ok")), "error": res.get("description", "")})
             url = f"https://jeopardy-viym.onrender.com/?room={room_id}"

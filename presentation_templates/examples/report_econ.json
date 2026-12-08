@@ -1,0 +1,30 @@
+{
+  "template": "001",
+  "name": "Corporate Premium",
+  "filled": [
+    "CONCLUSION",
+    "DESCRIPTION",
+    "KEY_POINT_1",
+    "KEY_POINT_2",
+    "KEY_POINT_3",
+    "MAIN_TEXT",
+    "SOURCE",
+    "SUBTITLE",
+    "TITLE"
+  ],
+  "unfilled": [],
+  "warnings": [
+    "slayd 1: matn sig'dirish uchun 40pt dan 33pt gacha kichraytirildi",
+    "slayd 2: matn sig'dirish uchun 32pt dan 25pt gacha kichraytirildi",
+    "slayd 3: matn sig'dirish uchun 32pt dan 25pt gacha kichraytirildi",
+    "slayd 4: matn sig'dirish uchun 28pt dan 22pt gacha kichraytirildi",
+    "slayd 5: matn sig'dirish uchun 32pt dan 25pt gacha kichraytirildi",
+    "slayd 6: matn sig'dirish uchun 32pt dan 25pt gacha kichraytirildi",
+    "slayd 7: matn sig'dirish uchun 32pt dan 25pt gacha kichraytirildi",
+    "slayd 8: matn sig'dirish uchun 32pt dan 25pt gacha kichraytirildi"
+  ],
+  "images_inserted": 3,
+  "chart": true,
+  "table": true,
+  "output": "examples/result_econ.pptx"
+}

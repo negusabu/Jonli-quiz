@@ -1,0 +1,380 @@
+{
+  "version": "1.0",
+  "count": 10,
+  "templates": [
+    {
+      "id": "001",
+      "file": "template_001.pptx",
+      "name": "Corporate Premium",
+      "category": "corporate",
+      "slides": 10,
+      "palette": [
+        "0B1F3A",
+        "1E4E8C",
+        "2F80D1",
+        "FFFFFF",
+        "E9EDF2"
+      ],
+      "fonts": [
+        "Cambria",
+        "Calibri"
+      ],
+      "topics": [
+        "iqtisodiyot",
+        "menejment",
+        "biznes",
+        "marketing",
+        "statistika"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "002",
+      "file": "template_002.pptx",
+      "name": "Apple Keynote",
+      "category": "minimal",
+      "slides": 10,
+      "palette": [
+        "000000",
+        "0071E3",
+        "86868B",
+        "F5F5F7",
+        "1D1D1F"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "texnologiya",
+        "innovatsiyalar",
+        "marketing",
+        "ilmiy tadqiqotlar"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "003",
+      "file": "template_003.pptx",
+      "name": "Modern Technology",
+      "category": "dark-tech",
+      "slides": 10,
+      "palette": [
+        "0A0E1A",
+        "00E5FF",
+        "B44CFF",
+        "121A2E",
+        "E6EDF7"
+      ],
+      "fonts": [
+        "Consolas",
+        "Calibri"
+      ],
+      "topics": [
+        "texnologiya",
+        "innovatsiyalar",
+        "ilmiy tadqiqotlar",
+        "tibbiyot"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "004",
+      "file": "template_004.pptx",
+      "name": "Luxury Editorial",
+      "category": "editorial",
+      "slides": 10,
+      "palette": [
+        "FBF9F4",
+        "111111",
+        "B8962E",
+        "EFE6C8",
+        "6E6A5E"
+      ],
+      "fonts": [
+        "Cambria",
+        "Calibri"
+      ],
+      "topics": [
+        "tarix",
+        "huquq",
+        "ta'lim",
+        "marketing"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "005",
+      "file": "template_005.pptx",
+      "name": "Creative Gradient",
+      "category": "creative",
+      "slides": 10,
+      "palette": [
+        "2D1B69",
+        "FF6B6B",
+        "4ECDC4",
+        "F4F1FF",
+        "1F1F3D"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "innovatsiyalar",
+        "marketing",
+        "biznes",
+        "ta'lim"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "006",
+      "file": "template_006.pptx",
+      "name": "Swiss Minimalism",
+      "category": "swiss",
+      "slides": 10,
+      "palette": [
+        "000000",
+        "E30613",
+        "F0F0F0",
+        "5C5C5C",
+        "FFFFFF"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "statistika",
+        "ilmiy tadqiqotlar",
+        "huquq",
+        "menejment"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "007",
+      "file": "template_007.pptx",
+      "name": "Finance & Analytics",
+      "category": "finance",
+      "slides": 10,
+      "palette": [
+        "12263F",
+        "0F9D58",
+        "1A73E8",
+        "F3F6FA",
+        "1F2A37"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "iqtisodiyot",
+        "statistika",
+        "biznes",
+        "menejment"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "008",
+      "file": "template_008.pptx",
+      "name": "Education Premium",
+      "category": "education",
+      "slides": 10,
+      "palette": [
+        "2B2D6E",
+        "F28C28",
+        "3E8E7E",
+        "FFF8EE",
+        "E7EAF7"
+      ],
+      "fonts": [
+        "Cambria",
+        "Calibri"
+      ],
+      "topics": [
+        "ta'lim",
+        "ilmiy tadqiqotlar",
+        "tarix",
+        "tibbiyot"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "009",
+      "file": "template_009.pptx",
+      "name": "Bold Creative",
+      "category": "bold",
+      "slides": 10,
+      "palette": [
+        "FFE14D",
+        "FF3D71",
+        "111111",
+        "FFFFFF",
+        "1B1B1B"
+      ],
+      "fonts": [
+        "Arial"
+      ],
+      "topics": [
+        "marketing",
+        "innovatsiyalar",
+        "ta'lim",
+        "biznes"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    },
+    {
+      "id": "010",
+      "file": "template_010.pptx",
+      "name": "Future Business",
+      "category": "future",
+      "slides": 10,
+      "palette": [
+        "0F172A",
+        "38BDF8",
+        "A78BFA",
+        "34D399",
+        "1E293B"
+      ],
+      "fonts": [
+        "Calibri"
+      ],
+      "topics": [
+        "biznes",
+        "menejment",
+        "innovatsiyalar",
+        "iqtisodiyot"
+      ],
+      "placeholders": [
+        "CHART",
+        "CONCLUSION",
+        "DESCRIPTION",
+        "IMAGE",
+        "KEY_POINT_1",
+        "KEY_POINT_2",
+        "KEY_POINT_3",
+        "MAIN_TEXT",
+        "SOURCE",
+        "SUBTITLE",
+        "TABLE",
+        "TITLE"
+      ]
+    }
+  ]
+}

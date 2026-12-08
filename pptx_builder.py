@@ -555,7 +555,7 @@ def _render_slide_xml(slide: dict, idx: int, total: int) -> str:
 </p:sld>"""
 
 
-def build_pptx_bytes(slides: list, topic: str = "Jeo Quiz Taqdimot") -> bytes:
+def _legacy_build_pptx_bytes(slides: list, topic: str = "Jeo Quiz Taqdimot") -> bytes:
     if not slides:
         slides = [
             {
@@ -659,3 +659,25 @@ body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans
 {''.join(pages)}
 </body></html>"""
     return html.encode("utf-8")
+
+
+def build_pptx_bytes(
+    slides,
+    topic: str = "Taqdimot",
+    template_id: str = "auto",
+    language: str = "uz",
+    **kwargs,
+):
+    if isinstance(slides, dict):
+        slides = slides.get("slides") or []
+    try:
+        from slide_engine.template_selector import select_template, resolve_template_path
+        from slide_engine.presentation_planner import plan_slide_slots
+        from slide_engine.presentation_builder import build_from_template
+
+        tpl = select_template(topic=topic, template_id=template_id)
+        tpl_path = resolve_template_path(tpl)
+        planned = plan_slide_slots(slides, topic=topic, language=language)
+        return build_from_template(tpl_path, planned)
+    except Exception:
+        return _legacy_build_pptx_bytes(slides, topic=topic)

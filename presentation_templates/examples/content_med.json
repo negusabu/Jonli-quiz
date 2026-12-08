@@ -1,0 +1,49 @@
+{
+  "topic": "tibbiyot",
+  "title": "Yangi diagnostika usullari",
+  "subtitle": "Klinik tadqiqot natijalari, 2026",
+  "description": "Tadqiqot yangi tezkor diagnostika usulining aniqligi va samaradorligini klinik sharoitda baholadi.",
+  "key_points": [
+    "Aniqlik 94% ga yetdi",
+    "Tahlil vaqti 40% kamaydi",
+    "Xato natijalar 2 barobar kam"
+  ],
+  "main_text": "Usul an'anaviy testlar bilan solishtirilganda tezroq natija beradi va qo'shimcha asbob-uskunani talab qilmaydi.",
+  "conclusion": "94%",
+  "source": "Manba: klinik tadqiqot, 2026",
+  "images": [
+    "examples/sample.jpg"
+  ],
+  "chart": {
+    "type": "column",
+    "categories": [
+      "An'anaviy",
+      "Yangi usul"
+    ],
+    "series": {
+      "Aniqlik, %": [
+        81,
+        94
+      ]
+    }
+  },
+  "table": {
+    "rows": [
+      [
+        "Ko'rsatkich",
+        "An'anaviy",
+        "Yangi"
+      ],
+      [
+        "Aniqlik, %",
+        "81",
+        "94"
+      ],
+      [
+        "Vaqt, daq.",
+        "45",
+        "27"
+      ]
+    ]
+  }
+}

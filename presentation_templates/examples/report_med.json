@@ -1,0 +1,21 @@
+{
+  "template": "003",
+  "name": "Modern Technology",
+  "filled": [
+    "CONCLUSION",
+    "DESCRIPTION",
+    "KEY_POINT_1",
+    "KEY_POINT_2",
+    "KEY_POINT_3",
+    "MAIN_TEXT",
+    "SOURCE",
+    "SUBTITLE",
+    "TITLE"
+  ],
+  "unfilled": [],
+  "warnings": [],
+  "images_inserted": 2,
+  "chart": true,
+  "table": true,
+  "output": "examples/result_med.pptx"
+}

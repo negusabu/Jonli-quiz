@@ -128,12 +128,18 @@ async function bootstrap() {
       aiBadge.className = "pill ai-pill warn";
     }
 
-    if (APP.roomState && Array.isArray(APP.roomState.slides_deck) && APP.roomState.slides_deck.length) {
-      APP.slidesDeck = APP.roomState.slides_deck;
+    const bootSlides = Array.isArray(APP.roomState?.slides_deck)
+      ? APP.roomState.slides_deck
+      : Array.isArray(APP.roomState?.slides_deck?.slides)
+      ? APP.roomState.slides_deck.slides
+      : [];
+    if (bootSlides.length) {
+      APP.slidesDeck = bootSlides;
       APP.slidesTopic = APP.roomState.slides_topic || APP.roomState.topic;
     }
 
     populateSettingsForm();
+    loadSlideTemplates();
     renderDashboard();
     renderLiveArena();
   } catch (e) {
@@ -716,15 +722,39 @@ function launchQuizToSolo() {
 }
 
 /* 5. TAQDIMOTLAR STUDIYASI (AI SLIDE STUDIO) */
+
+async function loadSlideTemplates() {
+  const sel = $("slide-template");
+  if (!sel) return;
+  try {
+    const res = await apiGet("/api/templates");
+    if (!res.ok || !Array.isArray(res.templates)) return;
+    const cur = sel.value || "auto";
+    sel.innerHTML =
+      '<option value="auto">Avtomatik (mavzuga mos)</option>' +
+      res.templates
+        .map((t) => `<option value="${esc(t.id)}">${esc(t.id)} — ${esc(t.name)}</option>`)
+        .join("");
+    sel.value = cur;
+  } catch (e) {}
+}
+
 async function generateSlidesStudio() {
-  const topic = $("slide-topic").value.trim();
+  const rawTopic = $("slide-topic").value.trim();
+  const file = $("slide-source-file")?.files?.[0] || null;
+  const sourceText = $("slide-source-text")?.value.trim() || "";
+  const topic =
+    rawTopic ||
+    (file ? file.name.replace(/\.[^.]+$/, "") : "") ||
+    (sourceText ? "Konspekt asosida taqdimot" : "");
+
   const slide_count = Number($("slide-count").value || 8);
   const language = $("slide-lang").value;
   const audience = $("slide-audience").value;
   const purpose = $("slide-purpose").value;
 
   if (!topic) {
-    showAlert("slide-gen-alert", "Taqdimot mavzusini kiriting.", "error");
+    showAlert("slide-gen-alert", "Taqdimot mavzusini kiriting yoki fayl/matn yuklang.", "error");
     return;
   }
   showAlert("slide-gen-alert", "⏳ AI akademik infografika slaydlarini yaratmoqda...", "info");
@@ -738,15 +768,43 @@ async function generateSlidesStudio() {
       language,
       audience,
       purpose,
+      template_id: $("slide-template")?.value || "auto",
     });
     if (!res.ok) {
       showAlert("slide-gen-alert", `Xatolik: ${res.error}`, "error");
       return;
     }
-    APP.slidesDeck = res.slides || [];
+    const slides = Array.isArray(res.slides)
+      ? res.slides
+      : Array.isArray(res.slides?.slides)
+      ? res.slides.slides
+      : [];
+    if (!slides.length) {
+      showAlert("slide-gen-alert", "Slaydlar ro‘yxati bo‘sh yoki noto‘g‘ri formatda qaytdi.", "error");
+      return;
+    }
+    APP.slidesDeck = slides;
     APP.slidesTopic = topic;
     APP.slideIdx = 0;
-    showAlert("slide-gen-alert", `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${res.provider})`, "success");
+    if (res.source === "skeleton") {
+      showAlert(
+        "slide-gen-alert",
+        `⚠️ AI ishlamadi (${res.ai_error || "xato"}). Smart Skeleton + Slide Bank karkasi ochildi — tahrirlash mumkin.`,
+        "info"
+      );
+    } else if (res.source === "cache") {
+      showAlert(
+        "slide-gen-alert",
+        `⚡ ${APP.slidesDeck.length} ta slayd keshdan olindi (manba: cache).`,
+        "success"
+      );
+    } else {
+      showAlert(
+        "slide-gen-alert",
+        `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${res.provider} • manba: ai)`,
+        "success"
+      );
+    }
     renderSlideWorkspace();
   } finally {
     $("btn-gen-slides").disabled = false;
@@ -754,7 +812,7 @@ async function generateSlidesStudio() {
 }
 
 function renderSlideWorkspace() {
-  if (!APP.slidesDeck.length) return;
+  if (!Array.isArray(APP.slidesDeck) || !APP.slidesDeck.length) return;
   $("slides-workspace").classList.remove("hidden");
   APP.slideIdx = Math.max(0, Math.min(APP.slideIdx, APP.slidesDeck.length - 1));
   const sl = APP.slidesDeck[APP.slideIdx];
@@ -1071,6 +1129,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (res.ok && res.room_id) {
       APP.roomId = res.room_id;
       APP.roomState = res.state;
+      localStorage.setItem("jeo_my_room", res.room_id);
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", res.room_id);
+      window.history.replaceState({}, "", url.toString());
       renderLiveArena();
     }
   });
@@ -1141,7 +1203,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-apply-slide-edit").addEventListener("click", applySlideEdit);
   $("btn-save-slides-lib").addEventListener("click", saveSlidesToLibrary);
   $("btn-download-pptx").addEventListener("click", () => {
-    window.open(`/api/export_pptx?room=${encodeURIComponent(APP.roomId)}`, "_blank");
+    const tplId = $("slide-template")?.value || "auto";
+    window.open(`/api/export_pptx?room=${encodeURIComponent(APP.roomId)}&template=${encodeURIComponent(tplId)}`, "_blank");
   });
   $("btn-download-pdf").addEventListener("click", () => {
     window.open(`/api/export_pdf?room=${encodeURIComponent(APP.roomId)}`, "_blank");
@@ -1285,18 +1348,7 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
   applyAll();
   setInterval(applyAll, 400);
 
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("#btn-new-room")) {
-      const fresh = String(Math.floor(1000 + Math.random() * 9000));
-      localStorage.setItem("jeo_my_room", fresh);
-      const url = new URL(window.location.href);
-      url.searchParams.set("room", fresh);
-      window.history.replaceState({}, "", url.toString());
-      if (typeof APP !== "undefined") APP.roomId = fresh;
-      applyAll();
-      if (typeof bootstrap === "function") bootstrap();
-    }
-  }, true);
+
 })();
 
 (() => {

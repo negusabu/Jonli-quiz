@@ -1,0 +1,51 @@
+{
+  "topic": "iqtisodiyot",
+  "title": "O‘zbekiston iqtisodiyoti: 2026 yil natijalari",
+  "subtitle": "Yillik tahlil va prognoz",
+  "description": "Hisobot asosiy makroiqtisodiy ko‘rsatkichlarni, sektorlar dinamikasini va keyingi yil uchun prognozni o‘z ichiga oladi.",
+  "key_points": [
+    "YaIM o‘sishi 6,2%",
+    "Eksht 14% ga oshdi",
+    "Inflyatsiya pasaymoqda"
+  ],
+  "main_text": "Sanoat va xizmat ko‘rsatish sektorlari barqaror o‘sish ko‘rsatdi.",
+  "conclusion": "6,2%",
+  "source": "Manba: Statistika agentligi, 2026",
+  "image": "examples/sample.jpg",
+  "chart": {
+    "type": "column",
+    "categories": [
+      "2023",
+      "2024",
+      "2025",
+      "2026"
+    ],
+    "series": {
+      "YaIM o‘sishi, %": [
+        5.7,
+        6.0,
+        6.1,
+        6.2
+      ]
+    }
+  },
+  "table": {
+    "rows": [
+      [
+        "Ko‘rsatkich",
+        "2025",
+        "2026"
+      ],
+      [
+        "Eksport, mlrd $",
+        "18,4",
+        "20,5"
+      ],
+      [
+        "Inflyatsiya, %",
+        "8,9",
+        "7,1"
+      ]
+    ]
+  }
+}

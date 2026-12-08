@@ -1,2 +1,4 @@
 # Render.com uchun. server.py faqat Python standart kutubxonasidan foydalanadi,
 # shuning uchun tashqi paketlar kerak emas.
+python-pptx>=1.0.2
+Pillow>=10.0.0
