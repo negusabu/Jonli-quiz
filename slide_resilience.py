@@ -256,6 +256,7 @@ def build_smart_skeleton(topic: str, slide_count: int = 8, language: str = "uz")
             "title": title,
             "subtitle": subtitle_draft,
             "definition": tpl.get("definition", ""),
+            "example": f"{clean} amaliyotda: aniq bir tashkilot yoki kundalik holat misolida ko'rib chiqing.",
             "conclusion": draft_conclusion,
         }
         if tpl.get("cards"):

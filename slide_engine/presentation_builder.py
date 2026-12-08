@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 
+from PIL import Image, ImageOps
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
@@ -81,7 +82,7 @@ def _match_slide_count(prs: Presentation, target: int):
     while len(prs.slides) < target:
         _clone_slide_before_last(prs, src_mid)
         if cur >= 4:
-            src_mid = 1 + ((src_mid) % (cur - 2))
+            src_mid = 1 + (src_mid % (cur - 2))
 
 
 def _remove_shape(shape):
@@ -89,6 +90,18 @@ def _remove_shape(shape):
     parent = el.getparent()
     if parent is not None:
         parent.remove(el)
+
+
+def _fit_image_stream(img_path: str, box_w: int, box_h: int) -> io.BytesIO:
+    im = Image.open(img_path).convert("RGB")
+    ratio = max(0.25, min(4.0, float(box_w) / max(1.0, float(box_h))))
+    target_w = 1000
+    target_h = max(250, int(round(target_w / ratio)))
+    fitted = ImageOps.fit(im, (target_w, target_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+    buf = io.BytesIO()
+    fitted.save(buf, format="JPEG", quality=90)
+    buf.seek(0)
+    return buf
 
 
 def _add_native_chart(slide, box, chart_spec: dict):
@@ -160,7 +173,8 @@ def build_from_template(template_path: Path, planned_slides: list) -> bytes:
         img_path = slot.get("IMAGE_PATH") or ""
         if "IMAGE" in media_boxes and img_path and os.path.isfile(img_path):
             l, t, w, h = media_boxes["IMAGE"]
-            slide.shapes.add_picture(img_path, l, t, width=w, height=h)
+            stream = _fit_image_stream(img_path, w, h)
+            slide.shapes.add_picture(stream, l, t, width=w, height=h)
 
         if "CHART" in media_boxes and slot.get("CHART"):
             _add_native_chart(slide, media_boxes["CHART"], slot["CHART"])

@@ -479,3 +479,110 @@ Faqat quyidagi JSON formatda javob ber:
             s["image_url"] = fetch_wiki_image(q_img) if q_img else ""
 
     return {"slides": slides}, provider, ""
+
+
+# === V12: WIKIMEDIA RASM QIDIRUVI, SLAYDLARDA ANIQ MISOLLAR VA TEST BALANSI ===
+def fetch_wiki_image(query: str) -> str:
+    clean_q = re.sub(r"[^\w\s\-\u0400-\u04FF]", " ", str(query or "")).strip()
+    if not clean_q:
+        return ""
+    words = [w for w in clean_q.split() if len(w) > 2][:4]
+    short_q = " ".join(words) or clean_q[:50]
+    headers = {"User-Agent": "JeoQuizEdTech/1.0 (https://jeopardy-viym.onrender.com)"}
+
+    for lang_sub in ("en", "uz", "ru"):
+        try:
+            search_url = (
+                f"https://{lang_sub}.wikipedia.org/w/api.php?"
+                f"action=query&list=search&srsearch={urllib.parse.quote(short_q)}&srlimit=3&format=json"
+            )
+            req = urllib.request.Request(search_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                sdata = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            hits = ((sdata.get("query") or {}).get("search")) or []
+            for h in hits:
+                page_title = h.get("title") or ""
+                if not page_title:
+                    continue
+                sum_url = f"https://{lang_sub}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(page_title)}"
+                sreq = urllib.request.Request(sum_url, headers=headers)
+                with urllib.request.urlopen(sreq, timeout=4) as sresp:
+                    pdata = json.loads(sresp.read().decode("utf-8", errors="ignore"))
+                thumb = ((pdata.get("originalimage") or {}).get("source")) or ((pdata.get("thumbnail") or {}).get("source")) or ""
+                if thumb and not thumb.lower().endswith(".svg"):
+                    return thumb
+        except Exception:
+            continue
+    return ""
+
+
+_BASE_GENERATE_SLIDES_CONTENT = generate_slides_content
+
+
+def generate_slides_content(
+    topic: str,
+    slide_count: int = 8,
+    language: str = "uz",
+    audience: str = "talabalar",
+    purpose: str = "maruza",
+    **kwargs,
+):
+    example_instruction = {
+        "uz": (
+            "MUHIM QOIDA: Mavzuni chuqur va tushunarli ochish uchun HAR BIR asosiy slaydda "
+            "an'anaviy ta'rifdan tashqari 1 ta aniq amaliy misol, hayotiy keys yoki raqamli hisob-kitob misolini "
+            "'example' maydoniga yoz (masalan: 'Misol: ...'). Mavhum umumiy gaplar yozma."
+        ),
+        "ru": (
+            "ВАЖНОЕ ПРАВИЛО: Чтобы тема была понятной, в КАЖДОМ основном слайде добавь поле 'example' "
+            "с конкретным жизненным или числовым примером (например: 'Пример: ...')."
+        ),
+        "en": (
+            "IMPORTANT RULE: Include a concrete real-world or numerical example in an 'example' field "
+            "on EVERY content slide (e.g., 'Example: ...') to make the concept easy to grasp."
+        ),
+    }.get((language or "uz").lower(), "")
+
+    enriched_topic = f"{topic}\n\n{example_instruction}" if example_instruction else topic
+    res = _BASE_GENERATE_SLIDES_CONTENT(
+        topic=enriched_topic,
+        slide_count=slide_count,
+        language=language,
+        audience=audience,
+        purpose=purpose,
+        **kwargs,
+    )
+
+    if isinstance(res, tuple) and len(res) >= 1 and res[0]:
+        payload = res[0]
+        slides = payload.get("slides") if isinstance(payload, dict) else (payload if isinstance(payload, list) else [])
+        base_clean = str(topic or "Mavzu").splitlines()[0].strip()[:70]
+        for idx, sl in enumerate(slides or [], start=1):
+            if not isinstance(sl, dict):
+                continue
+            if not str(sl.get("example") or "").strip():
+                cards = sl.get("cards") or []
+                first_txt = ""
+                if cards and isinstance(cards[0], dict):
+                    first_txt = str(cards[0].get("text") or cards[0].get("title") or "").strip()
+                prefix = {"ru": "Пример", "en": "Example"}.get((language or "uz").lower(), "Misol")
+                sl["example"] = (
+                    f"{prefix}: {base_clean} amaliyotda — {first_txt}"
+                    if first_txt
+                    else f"{prefix}: {base_clean} bo'yicha real holat va ko'rsatkichlar tahlili."
+                )
+            if not str(sl.get("image_url") or "").strip():
+                sl["image_url"] = fetch_wiki_image(f"{base_clean} {sl.get('title', '')}") or fetch_wiki_image(base_clean)
+    return res
+
+
+_BASE_GENERATE_QUIZ_CONTENT = generate_quiz_content
+
+
+def generate_quiz_content(*args, **kwargs):
+    res = _BASE_GENERATE_QUIZ_CONTENT(*args, **kwargs)
+    if isinstance(res, tuple) and len(res) >= 1 and isinstance(res[0], dict):
+        randomize_and_balance_quiz(res[0])
+    elif isinstance(res, dict):
+        randomize_and_balance_quiz(res)
+    return res

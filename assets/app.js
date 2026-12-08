@@ -11,6 +11,7 @@ const APP = {
   slidesDeck: [],
   slidesTopic: "",
   slideIdx: 0,
+  livePicked: {},
   solo: {
     active: false,
     format: "classic_test",
@@ -292,8 +293,13 @@ function renderLiveArena() {
             ? q.options
                 .map((opt, oi) => {
                   const isRight = oi === q.answer || opt === q.answer;
-                  const cls = showAns && isRight ? "opt-btn correct" : "opt-btn";
-                  return `<div class="${cls}">${String.fromCharCode(65 + oi)}) ${esc(opt)}</div>`;
+                  const picked = APP.livePicked[`q_${idx}`];
+                  let cls = "opt-btn";
+                  if (showAns || picked !== undefined) {
+                    if (isRight) cls += " correct";
+                    else if (picked === oi) cls += " wrong";
+                  }
+                  return `<button type="button" class="${cls}" onclick="pickLiveOption(${idx}, ${oi})">${String.fromCharCode(65 + oi)}) ${esc(opt)}</button>`;
                 })
                 .join("")
             : ""
@@ -313,6 +319,26 @@ function renderLiveArena() {
   }
 }
 
+
+function pickLiveOption(qIdx, optIdx) {
+  APP.livePicked[`q_${qIdx}`] = optIdx;
+  if (APP.roomState && APP.roomState.active) {
+    APP.roomState.active.show_answer = true;
+  }
+  renderLiveArena();
+  liveAction({ action: "show_answer", value: true });
+}
+
+function pickModalOption(optIdx) {
+  const act = (APP.roomState && APP.roomState.active) || {};
+  APP.livePicked[`m_${act.cat_idx}_${act.q_idx}`] = optIdx;
+  if (APP.roomState && APP.roomState.active) {
+    APP.roomState.active.show_answer = true;
+  }
+  renderLiveArena();
+  liveAction({ action: "show_answer", value: true });
+}
+
 function openJeopardyCell(catIdx, qIdx) {
   liveAction({ action: "select_jeopardy", cat_idx: catIdx, q_idx: qIdx });
 }
@@ -322,10 +348,19 @@ function showLiveModal(q, showAnswer) {
   $("modal-points-badge").textContent = `${q.points || 100} ball`;
   $("modal-q-text").textContent = q.q || "";
   const opts = q.options || [];
+  const act = (APP.roomState && APP.roomState.active) || {};
+  const mKey = `m_${act.cat_idx}_${act.q_idx}`;
+  const mPicked = APP.livePicked[mKey];
+  const revealed = Boolean(showAnswer || mPicked !== undefined);
   $("modal-options-grid").innerHTML = opts
     .map((o, i) => {
-      const isRight = showAnswer && (o === q.answer || i === q.answer);
-      return `<div class="opt-btn ${isRight ? "correct" : ""}">${String.fromCharCode(65 + i)}) ${esc(o)}</div>`;
+      const isRight = o === q.answer || i === q.answer;
+      let cls = "opt-btn";
+      if (revealed) {
+        if (isRight) cls += " correct";
+        else if (mPicked === i) cls += " wrong";
+      }
+      return `<button type="button" class="${cls}" onclick="pickModalOption(${i})">${String.fromCharCode(65 + i)}) ${esc(o)}</button>`;
     })
     .join("");
 
@@ -857,6 +892,7 @@ function renderSlideWorkspace() {
     </div>
 
     ${sl.definition ? `<div class="as-def">${esc(sl.definition)}</div>` : ""}
+    ${sl.example ? `<div class="as-def" style="background:#f0fdf4;border-color:#22c55e;color:#14532d">💡 <b>Misol:</b> ${esc(sl.example)}</div>` : ""}
 
     ${
       expr
