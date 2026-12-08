@@ -1,3 +1,4 @@
+import inspect
 import os
 import re
 import json
@@ -516,6 +517,14 @@ def fetch_wiki_image(query: str) -> str:
     return ""
 
 
+def _filter_base_kwargs(fn, kwargs: dict) -> dict:
+    sig = inspect.signature(fn)
+    if any(param.kind == inspect.Parameter.VAR_KEYWORD for param in sig.parameters.values()):
+        return kwargs
+    allowed = set(sig.parameters.keys())
+    return {k: v for k, v in kwargs.items() if k in allowed}
+
+
 _BASE_GENERATE_SLIDES_CONTENT = generate_slides_content
 
 
@@ -550,7 +559,7 @@ def generate_slides_content(
         language=language,
         audience=audience,
         purpose=purpose,
-        **kwargs,
+        **_filter_base_kwargs(_BASE_GENERATE_SLIDES_CONTENT, kwargs),
     )
 
     if isinstance(res, tuple) and len(res) >= 1 and res[0]:
@@ -580,7 +589,10 @@ _BASE_GENERATE_QUIZ_CONTENT = generate_quiz_content
 
 
 def generate_quiz_content(*args, **kwargs):
-    res = _BASE_GENERATE_QUIZ_CONTENT(*args, **kwargs)
+    if "lang" in kwargs and "language" not in kwargs:
+        kwargs["language"] = kwargs["lang"]
+    clean_kw = _filter_base_kwargs(_BASE_GENERATE_QUIZ_CONTENT, kwargs)
+    res = _BASE_GENERATE_QUIZ_CONTENT(*args, **clean_kw)
     if isinstance(res, tuple) and len(res) >= 1 and isinstance(res[0], dict):
         randomize_and_balance_quiz(res[0])
     elif isinstance(res, dict):
