@@ -29,8 +29,6 @@ from ai_engine import (
 )
 from pptx_builder import (
     build_pptx_bytes,
-                    template_id=(query.get("template", [""])[0] if "query" in locals() else "") or room.get("slides_template", "auto"),
-                    language=room.get("slides_lang", "uz"),
     build_slides_print_html,
 )
 from slide_resilience import (
