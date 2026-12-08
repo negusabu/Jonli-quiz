@@ -164,7 +164,7 @@ def call_ai_json(prompt: str, system_prompt: str = "") -> tuple:
 
         elif prov == "openrouter" and OPENROUTER_API_KEY:
             models = [
-                settings.get("openrouter_model") or "google/openai/gpt-4o-mini",
+                settings.get("openrouter_model") or "openai/gpt-4o-mini",
                 "openrouter/free",
             ]
             for model in dict.fromkeys(models):
@@ -269,14 +269,18 @@ DIFF_LABELS = {
 }
 
 AUDIENCE_LABELS = {
+    "oquvchilar": "Maktab o'quvchilari uchun sodda, ravon va tushunarli tilda",
     "maktab": "Maktab o'quvchilari uchun sodda, ravon va tushunarli tilda",
+    "talabalar": "Oliy ta'lim talabalari uchun akademik ma'ruza uslubida",
     "talaba": "Oliy ta'lim talabalari uchun akademik ma'ruza uslubida",
+    "mutaxassislar": "Mutaxassislar va ilmiy seminar uchun tahliliy va professional uslubda",
     "mutaxassis": "Mutaxassislar va ilmiy seminar uchun tahliliy va professional uslubda",
 }
 
 PURPOSE_LABELS = {
     "maruza": "O'quv ma'ruzasi va mavzuni tushuntirish",
     "himoya": "Kurs ishi / diplom ishi / ilmiy loyiha himoyasi",
+    "seminar": "Ilmiy seminar, muhokama va amaliy tahlil",
     "pitch": "Taqdimot, startap yoki amaliy loyiha taqdimoti",
 }
 
@@ -386,10 +390,10 @@ def generate_slides_content(
     audience: str = "talaba",
     purpose: str = "maruza",
 ) -> tuple:
-    s_count = max(5, min(15, int(slide_count or 8)))
+    s_count = max(3, min(20, int(slide_count or 8)))
     allow_econ = is_economics_topic(topic)
     lang_txt = LANG_LABELS.get(language, LANG_LABELS["uz"])
-    aud_txt = AUDIENCE_LABELS.get(audience, AUDIENCE_LABELS["talaba"])
+    aud_txt = AUDIENCE_LABELS.get(audience, AUDIENCE_LABELS["talabalar"])
     purp_txt = PURPOSE_LABELS.get(purpose, PURPOSE_LABELS["maruza"])
 
     econ_rule = (

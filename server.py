@@ -31,6 +31,12 @@ from pptx_builder import (
     build_pptx_bytes,
     build_slides_print_html,
 )
+from slide_resilience import (
+    make_cache_key,
+    get_cached_slides,
+    set_cached_slides,
+    build_smart_skeleton,
+)
 
 PORT = int(os.environ.get("PORT", 10000))
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -375,10 +381,6 @@ def _safe_quiz_questions(questions, topic, count):
 def _patch_outgoing_payload(payload):
     if not isinstance(payload, dict):
         return payload
-    if "slides" in payload and not payload.get("slides"):
-        payload["slides"] = _safe_slides([], payload.get("topic", "Taqdimot"), payload.get("slide_count", 8))
-        payload["provider"] = payload.get("provider") or "zaxira"
-        payload["ok"] = True
     if "questions" in payload and not payload.get("questions"):
         payload["questions"] = _safe_quiz_questions([], payload.get("topic", "Mavzu"), payload.get("count", 10))
         payload["provider"] = payload.get("provider") or "zaxira"
@@ -634,14 +636,47 @@ class QuizHandler(BaseHTTPRequestHandler):
 
         if path == "/api/generate_slides":
             try:
-                base_topic = body.get("topic", "Taqdimot")
-                src_txt = _extract_uploaded_text(body.get("file_name", ""), body.get("file_b64", ""), body.get("source_text", ""))
+                raw_topic = (body.get("topic") or "").strip()
+                file_stem = re.sub(r"\.[^.]+$", "", (body.get("file_name") or "").strip())
+                src_txt = _extract_uploaded_text(
+                    body.get("file_name", ""),
+                    body.get("file_b64", ""),
+                    body.get("source_text", ""),
+                )
+                base_topic = (
+                    raw_topic
+                    or file_stem
+                    or ("Konspekt asosida taqdimot" if src_txt else "Taqdimot")
+                ).splitlines()[0].strip()[:120]
+
                 topic = (
                     f"{base_topic}\n\n"
                     f"QUYIDAGI MANBA MATNI ASOSIDA SLAYDLAR TUZ:\n{src_txt}"
-                ) if src_txt else base_topic
-                scount = int(body.get("slide_count", 8))
+                    if src_txt
+                    else base_topic
+                )
+                scount = max(3, min(20, int(body.get("slide_count", 8))))
                 lang = body.get("language", "uz")
+                audience = body.get("audience", "talabalar")
+                purpose = body.get("purpose", "maruza")
+                skip_cache = bool(body.get("skip_cache", False))
+                allow_skeleton = bool(body.get("allow_skeleton", True))
+
+                cache_key = make_cache_key(base_topic, scount, lang, audience, purpose, src_txt)
+                if not skip_cache:
+                    cached = get_cached_slides(cache_key)
+                    if cached:
+                        slides = cached["slides"]
+                        room = get_room(room_id)
+                        room["slides_deck"] = slides
+                        room["slides_topic"] = base_topic
+                        return self._send_json({
+                            "ok": True,
+                            "slides": slides,
+                            "provider": cached.get("provider") or "AI",
+                            "source": "cache",
+                        })
+
                 raw = _call_compat(
                     generate_slides_content,
                     topic=topic,
@@ -650,27 +685,63 @@ class QuizHandler(BaseHTTPRequestHandler):
                     num_slides=scount,
                     language=lang,
                     lang=lang,
-                    audience=body.get("audience", "talabalar"),
-                    purpose=body.get("purpose", "ma'ruza"),
+                    audience=audience,
+                    purpose=purpose,
                 )
+
+                err = ""
                 if isinstance(raw, tuple):
-                    slides, provider = raw[0], (raw[1] if len(raw) > 1 else "AI")
+                    data_part = raw[0]
+                    provider = raw[1] if len(raw) > 1 else "AI"
+                    err = raw[2] if len(raw) > 2 else ""
                 elif isinstance(raw, dict) and "ok" in raw:
                     if not raw.get("ok"):
-                        return self._send_json(raw, 400)
-                    slides = raw.get("slides") or raw.get("data") or []
-                    provider = raw.get("provider", "AI")
-                elif isinstance(raw, dict):
-                    slides = raw.get("slides") or []
-                    provider = (get_ai_status().get("stats") or {}).get("last_provider") or "AI"
+                        data_part, provider, err = [], "AI", raw.get("error") or "AI xatosi"
+                    else:
+                        data_part = raw.get("slides") or raw.get("data") or []
+                        provider = raw.get("provider", "AI")
                 else:
-                    slides = raw or []
+                    data_part = raw
                     provider = (get_ai_status().get("stats") or {}).get("last_provider") or "AI"
 
+                if isinstance(data_part, dict):
+                    slides = data_part.get("slides") or []
+                elif isinstance(data_part, list):
+                    slides = data_part
+                else:
+                    slides = []
+
+                if not err and not slides:
+                    err = "AI bo'sh slayd ro'yxatini qaytardi"
+
+                if err:
+                    if not allow_skeleton:
+                        return self._send_json(
+                            {"ok": False, "error": err, "provider": provider, "source": "error"},
+                            502,
+                        )
+                    slides = build_smart_skeleton(base_topic, scount, lang)
+                    room = get_room(room_id)
+                    room["slides_deck"] = slides
+                    room["slides_topic"] = base_topic
+                    return self._send_json({
+                        "ok": True,
+                        "slides": slides,
+                        "provider": "Smart Skeleton + Slide Bank",
+                        "source": "skeleton",
+                        "ai_error": err,
+                    })
+
+                set_cached_slides(cache_key, base_topic, slides, provider)
                 room = get_room(room_id)
                 room["slides_deck"] = slides
-                room["slides_topic"] = topic
-                return self._send_json({"ok": True, "slides": slides, "provider": provider})
+                room["slides_topic"] = base_topic
+                return self._send_json({
+                    "ok": True,
+                    "slides": slides,
+                    "provider": provider,
+                    "source": "ai",
+                })
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, 500)
 
