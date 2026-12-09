@@ -9,6 +9,7 @@ const APP = {
   roomState: null,
   generatedQuiz: null,
   slidesDeck: [],
+  templatesList: [],
   slidesTopic: "",
   slideIdx: 0,
   livePicked: {},
@@ -764,13 +765,20 @@ async function loadSlideTemplates() {
   try {
     const res = await apiGet("/api/templates");
     if (!res.ok || !Array.isArray(res.templates)) return;
+    APP.templatesList = res.templates;
     const cur = sel.value || "auto";
     sel.innerHTML =
       '<option value="auto">Avtomatik (mavzuga mos)</option>' +
       res.templates
-        .map((t) => `<option value="${esc(t.id)}">${esc(t.id)} — ${esc(t.name)}</option>`)
+        .map((t) => `<option value="${esc(t.id)}">${esc(t.id)} — ${esc(t.name)} (${t.slides} slayd)</option>`)
         .join("");
     sel.value = cur;
+    if (!sel._boundChange) {
+      sel.addEventListener("change", () => {
+        if (APP.slidesDeck.length) renderSlideWorkspace();
+      });
+      sel._boundChange = true;
+    }
   } catch (e) {}
 }
 
@@ -885,8 +893,18 @@ function renderSlideWorkspace() {
       </div>`;
   }
 
+  const selTplId = $("slide-template")?.value || "auto";
+  const activeTpl =
+    (APP.templatesList || []).find((t) => t.id === selTplId) ||
+    (APP.templatesList || [])[0] ||
+    { id: "001", name: "Corporate Premium", palette: ["0F2C67", "1D4ED8", "F59E0B", "FFFFFF", "F1F5F9"] };
+  const pal = activeTpl.palette || ["0F2C67", "1D4ED8", "F59E0B", "FFFFFF", "F1F5F9"];
+  const cPrimary = `#${pal[0] || "0F2C67"}`;
+  const cAccent = `#${pal[1] || "1D4ED8"}`;
+  const cGold = `#${pal[2] || "F59E0B"}`;
+
   $("slide-canvas").innerHTML = `
-    <div class="as-header">
+    <div class="as-header" style="background:${cPrimary};border-left-color:${cGold}">
       <h2>${esc(sl.title || `${APP.slideIdx + 1}-slayd`)}</h2>
       ${sl.subtitle ? `<div class="as-sub">${esc(sl.subtitle)}</div>` : ""}
     </div>
@@ -946,9 +964,9 @@ function renderSlideWorkspace() {
       ${visualSideHtml ? `<div class="as-visual-side">${visualSideHtml}</div>` : ""}
     </div>
 
-    <div class="as-conclusion">✔ ${esc(sl.conclusion || "Xulosa: Mavzu bo‘yicha asosiy fikrlar umumlashtirildi.")}</div>
+    <div class="as-conclusion" style="background:${cPrimary}">✔ ${esc(sl.conclusion || "Xulosa: Mavzu bo‘yicha asosiy fikrlar umumlashtirildi.")}</div>
     <div class="as-footer">
-      <span>Jeo Quiz EdTech</span>
+      <span>Shablon: ${esc(activeTpl.id)} — ${esc(activeTpl.name)}</span>
       <span>Slayd ${APP.slideIdx + 1} / ${APP.slidesDeck.length}</span>
     </div>`;
 
@@ -1104,13 +1122,21 @@ async function loadResults() {
 /* 8. SOZLAMALAR */
 function populateSettingsForm() {
   const s = APP.settings || {};
-  $("set-name").value = s.user_name || "Abubakr";
-  $("set-role").value = s.role || "EdTech Creator";
-  $("set-theme").value = s.theme || "light";
-  $("set-lang").value = s.default_lang || "uz";
+  const localName = (localStorage.getItem("jeo_user_name") || "").trim();
+  const localRole = (localStorage.getItem("jeo_user_role") || "").trim();
+  const localTheme = localStorage.getItem("jeo_theme") || s.theme || "light";
+  const localLang = localStorage.getItem("jeo_default_lang") || s.default_lang || "uz";
+  const localChat = (localStorage.getItem("jeo_tg_chat_id") || "").trim();
+
+  $("set-name").value = localName;
+  $("set-name").placeholder = "Ismingizni kiriting";
+  $("set-role").value = localRole;
+  $("set-role").placeholder = "O'qituvchi / Talaba";
+  $("set-theme").value = localTheme;
+  $("set-lang").value = localLang;
   $("set-primary-ai").value = s.primary_ai || "auto";
   $("set-or-model").value = s.openrouter_model || "google/gemini-2.0-flash-001";
-  $("set-tg-chat").value = s.tg_chat_id || "";
+  $("set-tg-chat").value = localChat;
 
   const st = (APP.aiStatus && APP.aiStatus.stats) || {};
   $("settings-ai-diag").innerHTML = `
@@ -1123,22 +1149,35 @@ function populateSettingsForm() {
 }
 
 async function saveSettingsForm() {
+  const uname = $("set-name").value.trim();
+  const urole = $("set-role").value.trim();
+  const utheme = $("set-theme").value;
+  const ulang = $("set-lang").value;
+  const uchat = $("set-tg-chat").value.trim();
+
+  if (uname) localStorage.setItem("jeo_user_name", uname);
+  else localStorage.removeItem("jeo_user_name");
+  if (urole) localStorage.setItem("jeo_user_role", urole);
+  else localStorage.removeItem("jeo_user_role");
+  localStorage.setItem("jeo_theme", utheme);
+  localStorage.setItem("jeo_default_lang", ulang);
+  if (uchat) localStorage.setItem("jeo_tg_chat_id", uchat);
+  else localStorage.removeItem("jeo_tg_chat_id");
+
+  applyTheme(utheme);
+  $("sidebar-user-name").textContent = uname || "Kirish / Ismingiz";
+  $("sidebar-user-role").textContent = uname ? (urole || "Ishtirokchi") : "Profilni sozlash";
+  $("sidebar-avatar").textContent = uname ? uname.charAt(0).toUpperCase() : "?";
+  $("dash-welcome-name").textContent = uname || "Mehmon";
+
   const payload = {
-    user_name: $("set-name").value.trim(),
-    role: $("set-role").value.trim(),
-    theme: $("set-theme").value,
-    default_lang: $("set-lang").value,
     primary_ai: $("set-primary-ai").value,
     openrouter_model: $("set-or-model").value.trim(),
-    tg_chat_id: $("set-tg-chat").value.trim(),
   };
   const res = await apiPost("/api/settings/save", payload);
   if (res.ok) {
     APP.settings = res.settings;
-    applyTheme(APP.settings.theme);
-    $("sidebar-user-name").textContent = APP.settings.user_name;
-    $("dash-welcome-name").textContent = APP.settings.user_name;
-    showAlert("settings-alert", "✔ Sozlamalar muvaffaqiyatli saqlandi!", "success");
+    showAlert("settings-alert", "✔ Sozlamalar saqlandi!", "success");
   }
 }
 

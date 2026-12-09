@@ -661,6 +661,7 @@ body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans
     return html.encode("utf-8")
 
 
+
 def build_pptx_bytes(
     slides,
     topic: str = "Taqdimot",
@@ -670,14 +671,16 @@ def build_pptx_bytes(
 ):
     if isinstance(slides, dict):
         slides = slides.get("slides") or []
-    try:
-        from slide_engine.template_selector import select_template, resolve_template_path
-        from slide_engine.presentation_planner import plan_slide_slots
-        from slide_engine.presentation_builder import build_from_template
+    from slide_engine.template_selector import select_template, resolve_template_path
+    from slide_engine.presentation_planner import plan_slide_slots
+    from slide_engine.presentation_builder import build_from_template
 
-        tpl = select_template(topic=topic, template_id=template_id)
-        tpl_path = resolve_template_path(tpl)
-        planned = plan_slide_slots(slides, topic=topic, language=language)
+    tpl = select_template(topic=topic, template_id=template_id)
+    tpl_path = resolve_template_path(tpl)
+    planned = plan_slide_slots(slides, topic=topic, language=language, palette=tpl.get("palette"))
+    try:
         return build_from_template(tpl_path, planned)
     except Exception:
-        return _legacy_build_pptx_bytes(slides, topic=topic)
+        # Agar tanlangan fayl XML nuqsonli bo'lsa, 001-shablondan yig'amiz (eski ko'k-sariq emas)
+        fallback_tpl = select_template(topic=topic, template_id="001")
+        return build_from_template(resolve_template_path(fallback_tpl), planned)

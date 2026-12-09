@@ -34,20 +34,22 @@ def _write_json(path: str, data):
 
 def get_settings() -> dict:
     default_settings = {
-        "user_name": "Abubakr",
-        "role": "O'qituvchi / Talaba",
+        "user_name": "",
+        "role": "Ishtirokchi",
         "theme": "light",
         "default_lang": "uz",
         "primary_ai": "auto",
         "openrouter_model": "google/gemini-2.0-flash-001",
         "gemini_model": "gemini-2.5-flash",
         "groq_model": "llama-3.3-70b-versatile",
-        "tg_chat_id": os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
+        "tg_chat_id": "",
     }
     with _DB_LOCK:
         saved = _read_json(SETTINGS_FILE, {})
         if isinstance(saved, dict):
-            default_settings.update(saved)
+            for k in ("theme", "default_lang", "primary_ai", "openrouter_model", "gemini_model", "groq_model"):
+                if saved.get(k):
+                    default_settings[k] = saved[k]
         return default_settings
 
 
