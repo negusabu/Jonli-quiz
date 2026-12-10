@@ -9,11 +9,16 @@ import random
 import threading
 import urllib.request
 import urllib.parse
+from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 from storage_manager import (
     get_settings,
     update_settings,
+    register_user,
+    login_user,
+    get_user_by_token,
+    logout_token,
     list_library,
     get_library_item,
     save_library_item,
@@ -29,7 +34,9 @@ from ai_engine import (
 )
 from pptx_builder import (
     build_pptx_bytes,
+    build_pptx_with_meta,
     build_slides_print_html,
+    resolve_slides_template,
 )
 from slide_resilience import (
     make_cache_key,
@@ -119,6 +126,10 @@ def create_room_state(room_id: str) -> dict:
         "data": build_default_jeopardy(),
         "slides_deck": [],
         "slides_topic": "Yalpi talab va yalpi taklif",
+        "slides_template": "auto",
+        "slides_template_name": "",
+        "slides_template_info": None,
+        "slides_lang": "uz",
         "active": {
             "cat_idx": None,
             "q_idx": None,
@@ -387,24 +398,66 @@ def _patch_outgoing_payload(payload):
         payload["ok"] = True
     return payload
 
+def _apply_room_template(room: dict, topic: str, req_template_id: str = "auto") -> dict:
+    tpl = resolve_slides_template(topic=topic, template_id=req_template_id or "auto")
+    room["slides_template"] = tpl.get("id", "001")
+    room["slides_template_name"] = tpl.get("name", "")
+    room["slides_template_info"] = tpl
+    return tpl
+
+
 class QuizHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-    def _send_json(self, data: dict, status: int = 200):
+    def _extract_session_token(self) -> str:
+        auth = (self.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        x_tok = (self.headers.get("X-Auth-Token") or "").strip()
+        if x_tok:
+            return x_tok
+        cookie_hdr = self.headers.get("Cookie") or ""
+        if cookie_hdr:
+            try:
+                c = SimpleCookie()
+                c.load(cookie_hdr)
+                if "jeo_session" in c:
+                    return c["jeo_session"].value.strip()
+            except Exception:
+                pass
+        return ""
+
+    def _current_user(self):
+        return get_user_by_token(self._extract_session_token())
+
+    def _send_json(self, data: dict, status: int = 200, session_cookie: str = None):
         body = json.dumps(_patch_outgoing_payload(data), ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if session_cookie is not None:
+            if session_cookie:
+                self.send_header(
+                    "Set-Cookie",
+                    f"jeo_session={session_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+                )
+            else:
+                self.send_header(
+                    "Set-Cookie",
+                    "jeo_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+                )
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_bytes(self, body: bytes, content_type: str, status: int = 200, filename: str = ""):
+    def _send_bytes(self, body: bytes, content_type: str, status: int = 200, filename: str = "", extra_headers: dict = None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        for hk, hv in (extra_headers or {}).items():
+            self.send_header(hk, str(hv))
         self.end_headers()
         self.wfile.write(body)
 
@@ -482,25 +535,42 @@ class QuizHandler(BaseHTTPRequestHandler):
             with open(fpath, "rb") as f:
                 return self._send_bytes(f.read(), ctype)
 
+        if path == "/api/auth/me":
+            user = self._current_user()
+            return self._send_json({"ok": True, "authenticated": bool(user), "user": user})
+
         if path == "/api/templates":
             from slide_engine.template_selector import list_templates
             return self._send_json({"ok": True, "templates": list_templates()})
 
         if path == "/api/bootstrap":
+            user = self._current_user()
+            uid = user["id"] if user else None
             return self._send_json({
                 "ok": True,
+                "authenticated": bool(user),
+                "user": user,
                 "settings": get_settings(),
                 "ai_status": get_ai_status(),
-                "dashboard": get_dashboard_summary(),
+                "dashboard": get_dashboard_summary(uid),
                 "state": get_room(room_id),
             })
 
         if path == "/api/library":
+            user = self._current_user()
             itype = (qs.get("type") or [""])[0]
-            return self._send_json({"ok": True, "items": list_library(itype)})
+            return self._send_json({
+                "ok": True,
+                "requires_auth": not bool(user),
+                "items": list_library(itype, user_id=user["id"] if user else None),
+            })
 
         if path == "/api/results":
-            return self._send_json({"ok": True, "items": list_results()})
+            user = self._current_user()
+            return self._send_json({
+                "ok": True,
+                "items": list_results(user_id=user["id"] if user else None),
+            })
 
         if path == "/api/export_pptx":
             room = get_room(room_id)
@@ -508,11 +578,22 @@ class QuizHandler(BaseHTTPRequestHandler):
             if not slides:
                 return self._send_json({"ok": False, "error": "Slaydlar hali yaratilmagan"}, 400)
             topic = room.get("slides_topic") or room.get("topic") or "Jeo_Quiz_Taqdimot"
-            pptx_data = build_pptx_bytes(slides, topic=topic, template_id=(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("template", [""])[0] or room.get("slides_template", "auto")), language=room.get("slides_lang", "uz"))
+            req_tpl = (qs.get("template") or [""])[0].strip()
+            effective_tpl = req_tpl if (req_tpl and req_tpl.lower() != "auto") else (room.get("slides_template") or "auto")
+            pptx_data, used_tpl = build_pptx_with_meta(
+                slides,
+                topic=topic,
+                template_id=effective_tpl,
+                language=room.get("slides_lang", "uz"),
+            )
             return self._send_bytes(
                 pptx_data,
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 filename="Jeo_Quiz_Taqdimot.pptx",
+                extra_headers={
+                    "X-Template-Id": used_tpl.get("id", ""),
+                    "X-Template-Name": re.sub(r"[^\x20-\x7E]", "", str(used_tpl.get("name", ""))),
+                },
             )
 
         if path == "/api/export_pdf":
@@ -521,7 +602,8 @@ class QuizHandler(BaseHTTPRequestHandler):
             if not slides:
                 return self._send_json({"ok": False, "error": "Slaydlar hali yaratilmagan"}, 400)
             topic = room.get("slides_topic") or room.get("topic") or "Jeo Quiz Taqdimot"
-            html_bytes = build_slides_print_html(slides, topic=topic)
+            tpl = resolve_slides_template(topic=topic, template_id=room.get("slides_template", "auto"))
+            html_bytes = build_slides_print_html(slides, topic=topic, template=tpl)
             return self._send_bytes(html_bytes, "text/html; charset=utf-8")
 
         if path == "/api/export_test":
@@ -569,6 +651,48 @@ class QuizHandler(BaseHTTPRequestHandler):
 
         room_id = str(body.get("room") or "6578")
 
+        if path == "/api/auth/register":
+            user_with_tok, err = register_user(
+                username=body.get("username", ""),
+                password=body.get("password", ""),
+                display_name=body.get("display_name", ""),
+                role=body.get("role", "O‘qituvchi"),
+            )
+            if err:
+                return self._send_json({"ok": False, "error": err}, 400)
+            tok = user_with_tok.pop("token", "")
+            return self._send_json(
+                {
+                    "ok": True,
+                    "user": user_with_tok,
+                    "token": tok,
+                    "dashboard": get_dashboard_summary(user_with_tok["id"]),
+                },
+                session_cookie=tok,
+            )
+
+        if path == "/api/auth/login":
+            user_with_tok, err = login_user(
+                username=body.get("username", ""),
+                password=body.get("password", ""),
+            )
+            if err:
+                return self._send_json({"ok": False, "error": err}, 401)
+            tok = user_with_tok.pop("token", "")
+            return self._send_json(
+                {
+                    "ok": True,
+                    "user": user_with_tok,
+                    "token": tok,
+                    "dashboard": get_dashboard_summary(user_with_tok["id"]),
+                },
+                session_cookie=tok,
+            )
+
+        if path == "/api/auth/logout":
+            logout_token(self._extract_session_token())
+            return self._send_json({"ok": True}, session_cookie="")
+
         if path == "/api/action":
             act = body.get("action")
             if act == "create_room":
@@ -577,6 +701,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                 return self._send_json({"ok": True, "room_id": nid, "state": st})
 
             room = get_room(room_id)
+            extra_resp = {}
             if act == "set_mode":
                 m = body.get("mode", "jeopardy")
                 if m in VALID_MODES:
@@ -608,25 +733,54 @@ class QuizHandler(BaseHTTPRequestHandler):
                 room["topic"] = body.get("topic", room.get("topic", ""))
                 room["data"] = body.get("data") or {}
                 room["active"] = {"cat_idx": None, "q_idx": None, "q_index": 0, "show_answer": False}
-            return self._send_json({"ok": True, "state": room})
+                user = self._current_user()
+                if user and isinstance(room["data"], dict) and (room["data"].get("questions") or room["data"].get("categories")):
+                    saved_item = save_library_item(
+                        {
+                            "id": body.get("library_id") or "",
+                            "item_type": "quiz",
+                            "mode": room["mode"],
+                            "title": room["topic"] or "Viktorina",
+                            "topic": room["topic"] or "Umumiy",
+                            "difficulty": body.get("difficulty", "orta"),
+                            "language": body.get("language", "uz"),
+                            "payload": room["data"],
+                        },
+                        user_id=user["id"],
+                        deduplicate=True,
+                    )
+                    extra_resp["library_item"] = saved_item
+                    extra_resp["dashboard"] = get_dashboard_summary(user["id"])
+            return self._send_json({"ok": True, "state": room, **extra_resp})
 
         if path == "/api/generate_quiz":
             try:
+                clean_topic = (
+                    (body.get("topic") or "").strip()
+                    or re.sub(r"\.[^.]+$", "", (body.get("file_name") or "").strip())
+                    or "Umumiy bilimlar"
+                ).splitlines()[0].strip()[:120]
+                q_mode = body.get("mode", "classic_test")
+                q_diff = body.get("difficulty", "orta")
+                q_lang = body.get("language", "uz")
                 raw = _call_compat(
                     generate_quiz_content,
-                    mode=body.get("mode", "classic_test"),
+                    mode=q_mode,
                     topic=(
-                        f"{body.get('topic', 'Yuklangan material')}\n\n"
+                        f"{clean_topic}\n\n"
                         f"QUYIDAGI MANBA MATNI ASOSIDA SAVOLLAR TUZ (faqat shu matndagi faktlardan foydalan):\n"
                         f"{_extract_uploaded_text(body.get('file_name', ''), body.get('file_b64', ''), body.get('source_text', ''))}"
-                    ) if (body.get("file_b64") or body.get("source_text")) else body.get("topic", "Umumiy bilimlar"),
+                    ) if (body.get("file_b64") or body.get("source_text")) else clean_topic,
                     count=int(body.get("count", 10)),
-                    difficulty=body.get("difficulty", "orta"),
-                    language=body.get("language", "uz"),
-                    lang=body.get("language", "uz"),
+                    difficulty=q_diff,
+                    language=q_lang,
+                    lang=q_lang,
                 )
+                err_msg = ""
                 if isinstance(raw, tuple):
-                    data, provider = raw[0], (raw[1] if len(raw) > 1 else "AI")
+                    data = raw[0]
+                    provider = raw[1] if len(raw) > 1 else "AI"
+                    err_msg = raw[2] if len(raw) > 2 else ""
                 elif isinstance(raw, dict) and "ok" in raw:
                     if not raw.get("ok"):
                         return self._send_json(raw, 400)
@@ -634,7 +788,37 @@ class QuizHandler(BaseHTTPRequestHandler):
                 else:
                     data = raw
                     provider = (get_ai_status().get("stats") or {}).get("last_provider") or "AI"
-                return self._send_json({"ok": True, "data": data, "provider": provider})
+
+                if not isinstance(data, dict) or (not data.get("questions") and not data.get("categories")):
+                    return self._send_json(
+                        {"ok": False, "error": err_msg or "AI savollar yarata olmadi"},
+                        502,
+                    )
+
+                user = self._current_user()
+                lib_item = None
+                if user:
+                    lib_item = save_library_item(
+                        {
+                            "item_type": "quiz",
+                            "mode": q_mode,
+                            "title": clean_topic,
+                            "topic": clean_topic,
+                            "difficulty": q_diff,
+                            "language": q_lang,
+                            "payload": data,
+                        },
+                        user_id=user["id"],
+                        deduplicate=True,
+                    )
+                return self._send_json({
+                    "ok": True,
+                    "data": data,
+                    "provider": provider,
+                    "library_item": lib_item,
+                    "auto_saved": bool(lib_item),
+                    "dashboard": get_dashboard_summary(user["id"]) if user else None,
+                })
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, 500)
 
@@ -663,6 +847,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                 lang = body.get("language", "uz")
                 audience = body.get("audience", "talabalar")
                 purpose = body.get("purpose", "maruza")
+                req_tpl_id = (body.get("template_id") or "auto").strip()
                 skip_cache = bool(body.get("skip_cache", False))
                 allow_skeleton = bool(body.get("allow_skeleton", True))
 
@@ -674,11 +859,16 @@ class QuizHandler(BaseHTTPRequestHandler):
                         room = get_room(room_id)
                         room["slides_deck"] = slides
                         room["slides_topic"] = base_topic
+                        room["slides_lang"] = lang
+                        tpl = _apply_room_template(room, base_topic, req_tpl_id)
                         return self._send_json({
                             "ok": True,
                             "slides": slides,
                             "provider": cached.get("provider") or "AI",
                             "source": "cache",
+                            "template": tpl,
+                            "template_id": tpl.get("id"),
+                            "template_name": tpl.get("name"),
                         })
 
                 raw = _call_compat(
@@ -728,25 +918,33 @@ class QuizHandler(BaseHTTPRequestHandler):
                     room = get_room(room_id)
                     room["slides_deck"] = slides
                     room["slides_topic"] = base_topic
+                    room["slides_lang"] = lang
+                    tpl = _apply_room_template(room, base_topic, req_tpl_id)
                     return self._send_json({
                         "ok": True,
                         "slides": slides,
                         "provider": "Smart Skeleton + Slide Bank",
                         "source": "skeleton",
                         "ai_error": err,
+                        "template": tpl,
+                        "template_id": tpl.get("id"),
+                        "template_name": tpl.get("name"),
                     })
 
                 set_cached_slides(cache_key, base_topic, slides, provider)
                 room = get_room(room_id)
                 room["slides_deck"] = slides
                 room["slides_topic"] = base_topic
-                room["slides_template"] = (body.get("template_id") or "auto").strip()
                 room["slides_lang"] = lang
+                tpl = _apply_room_template(room, base_topic, req_tpl_id)
                 return self._send_json({
                     "ok": True,
                     "slides": slides,
                     "provider": provider,
                     "source": "ai",
+                    "template": tpl,
+                    "template_id": tpl.get("id"),
+                    "template_name": tpl.get("name"),
                 })
             except Exception as e:
                 return self._send_json({"ok": False, "error": str(e)}, 500)
@@ -755,37 +953,66 @@ class QuizHandler(BaseHTTPRequestHandler):
             room = get_room(room_id)
             room["slides_deck"] = body.get("slides") or []
             room["slides_topic"] = body.get("topic") or room.get("slides_topic", "")
-            return self._send_json({"ok": True})
+            req_tpl_id = (body.get("template_id") or "").strip()
+            tpl = None
+            if req_tpl_id:
+                tpl = _apply_room_template(room, room["slides_topic"], req_tpl_id)
+            elif room.get("slides_template"):
+                tpl = _apply_room_template(room, room["slides_topic"], room["slides_template"])
+            return self._send_json({"ok": True, "template": tpl})
 
         if path == "/api/library/save":
-            item = save_library_item(body)
-            return self._send_json({"ok": True, "item": item, "dashboard": get_dashboard_summary()})
+            user = self._current_user()
+            if not user:
+                return self._send_json({"ok": False, "error": "Kutubxonaga saqlash uchun tizimga kiring"}, 401)
+            entry = dict(body or {})
+            if entry.get("item_type") == "slides":
+                topic_for_tpl = entry.get("topic") or entry.get("title") or "Taqdimot"
+                tpl_id = entry.get("template_id") or (entry.get("payload") or {}).get("template_id") or ""
+                if not tpl_id or tpl_id == "auto":
+                    tpl = resolve_slides_template(topic=topic_for_tpl, template_id="auto")
+                    entry["template_id"] = tpl.get("id", "")
+                    entry["template_name"] = tpl.get("name", "")
+            item = save_library_item(entry, user_id=user["id"])
+            return self._send_json({"ok": True, "item": item, "dashboard": get_dashboard_summary(user["id"])})
 
         if path == "/api/library/load_to_room":
-            item = get_library_item(str(body.get("id", "")))
+            user = self._current_user()
+            if not user:
+                return self._send_json({"ok": False, "error": "Kutubxonadan ochish uchun tizimga kiring"}, 401)
+            item = get_library_item(str(body.get("id", "")), user_id=user["id"])
             if not item:
                 return self._send_json({"ok": False, "error": "Material topilmadi"}, 404)
             room = get_room(room_id)
+            tpl = None
             if item.get("item_type") == "slides":
-                room["slides_deck"] = (item.get("payload") or {}).get("slides") or []
+                payload = item.get("payload") or {}
+                room["slides_deck"] = payload.get("slides") or []
                 room["slides_topic"] = item.get("topic") or item.get("title") or ""
+                req_tpl = item.get("template_id") or payload.get("template_id") or "auto"
+                tpl = _apply_room_template(room, room["slides_topic"], req_tpl)
             else:
                 room["mode"] = item.get("mode") or "jeopardy"
                 room["topic"] = item.get("topic") or item.get("title") or ""
                 room["data"] = item.get("payload") or {}
                 room["active"] = {"cat_idx": None, "q_idx": None, "q_index": 0, "show_answer": False}
-            return self._send_json({"ok": True, "item": item, "state": room})
+            return self._send_json({"ok": True, "item": item, "state": room, "template": tpl})
 
         if path == "/api/library/delete":
-            delete_library_item(str(body.get("id", "")))
-            return self._send_json({"ok": True, "dashboard": get_dashboard_summary()})
+            user = self._current_user()
+            if not user:
+                return self._send_json({"ok": False, "error": "Ruxsat berilmagan"}, 401)
+            delete_library_item(str(body.get("id", "")), user_id=user["id"])
+            return self._send_json({"ok": True, "dashboard": get_dashboard_summary(user["id"])})
 
         if path == "/api/results/save":
+            user = self._current_user()
             score = int(body.get("score", 0))
             total = int(body.get("total", 0))
             body["percentage"] = round((score / total) * 100) if total else 0
-            save_result(body)
-            return self._send_json({"ok": True, "dashboard": get_dashboard_summary()})
+            uid = user["id"] if user else None
+            save_result(body, user_id=uid)
+            return self._send_json({"ok": True, "dashboard": get_dashboard_summary(uid)})
 
         if path == "/api/settings/save":
             st = update_settings(body)
@@ -801,8 +1028,10 @@ class QuizHandler(BaseHTTPRequestHandler):
                 if not slides:
                     return self._send_json({"ok": False, "error": "Slaydlar bo'sh"}, 400)
                 topic = room.get("slides_topic") or room.get("topic") or "Taqdimot"
-                pptx_bytes = build_pptx_bytes(slides, topic=topic, template_id=(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("template", [""])[0] or room.get("slides_template", "auto")), language=room.get("slides_lang", "uz"))
-                res = tg_send_file(chat_id, "Jeo_Quiz_Taqdimot.pptx", pptx_bytes, caption=f"📽️ {topic}")
+                req_tpl = (body.get("template_id") or "").strip()
+                effective_tpl = req_tpl if (req_tpl and req_tpl.lower() != "auto") else (room.get("slides_template") or "auto")
+                pptx_bytes, used_tpl = build_pptx_with_meta(slides, topic=topic, template_id=effective_tpl, language=room.get("slides_lang", "uz"))
+                res = tg_send_file(chat_id, "Jeo_Quiz_Taqdimot.pptx", pptx_bytes, caption=f"📽️ {topic} ({used_tpl.get('name', '')})")
                 return self._send_json({"ok": bool(res.get("ok")), "error": res.get("description", "")})
             url = f"https://jeopardy-viym.onrender.com/?room={room_id}"
             res = tg_request("sendMessage", {"chat_id": chat_id, "text": f"🎮 Jeo Quiz xona #{room_id}\n🔗 {url}"})

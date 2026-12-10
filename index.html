@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jeo Quiz — AI EdTech Platformasi</title>
-  <link rel="stylesheet" href="/assets/app.css?v=4" />
+  <link rel="stylesheet" href="/assets/app.css?v=6" />
 </head>
 <body>
   <div class="app-shell">
@@ -29,12 +29,15 @@
         </nav>
       </div>
       <div class="sidebar-footer">
-        <div class="user-card" id="btn-profile-login" style="cursor:pointer;" title="Ismingizni kiritish">
-          <div class="user-avatar" id="sidebar-avatar">?</div>
-          <div>
-            <div class="user-name" id="sidebar-user-name">Kirish / Ismingiz</div>
-            <div class="user-role" id="sidebar-user-role">Profilni sozlash</div>
+        <div class="user-footer-row">
+          <div class="user-card" id="btn-profile-login" style="cursor:pointer;flex:1;" title="Akkauntga kirish yoki profil">
+            <div class="user-avatar" id="sidebar-avatar">?</div>
+            <div>
+              <div class="user-name" id="sidebar-user-name">Tizimga kirish</div>
+              <div class="user-role" id="sidebar-user-role">O‘qituvchi kabineti</div>
+            </div>
           </div>
+          <button class="icon-btn logout-btn hidden" id="btn-logout" title="Chiqish">🚪</button>
         </div>
       </div>
     </aside>
@@ -347,6 +350,7 @@
                   <button class="btn btn-outline btn-sm" id="btn-slide-prev">◀ Oldingi</button>
                   <span class="badge-tag" id="slide-counter">1 / 8</span>
                   <button class="btn btn-outline btn-sm" id="btn-slide-next">Keyingi ▶</button>
+                  <span class="badge-tag template-pill" id="slide-active-template">🎨 Shablon: Avtomatik</span>
                 </div>
                 <div class="btn-row">
                   <button class="btn btn-outline btn-sm" id="btn-save-slides-lib">💾 Saqlash</button>
@@ -490,6 +494,66 @@
     </div>
   </div>
 
-  <script src="/assets/app.js?v=13"></script>
+  <!-- LOGIN / RO'YXATDAN O'TISH MODALI -->
+  <div class="modal-backdrop hidden" id="auth-modal">
+    <div class="modal-card auth-modal-card">
+      <div class="modal-head">
+        <h3>🔐 O‘qituvchi va foydalanuvchi kabineti</h3>
+        <button class="icon-btn" id="btn-close-auth-modal" title="Yopish">✕</button>
+      </div>
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tab-auth-login">Kirish (Login)</button>
+        <button type="button" class="auth-tab" id="tab-auth-register">Ro‘yxatdan o‘tish</button>
+      </div>
+
+      <form id="auth-login-form">
+        <div class="field">
+          <label for="auth-login-user">Login (username)</label>
+          <input type="text" id="auth-login-user" placeholder="Masalan: ustoz_ali" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="auth-login-pass">Parol</label>
+          <input type="password" id="auth-login-pass" placeholder="Parolingizni kiriting" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="btn-auth-login" style="width:100%;margin-top:6px">🔐 Tizimga kirish</button>
+      </form>
+
+      <form id="auth-register-form" class="hidden">
+        <div class="field">
+          <label for="auth-reg-name">Ism va familiya</label>
+          <input type="text" id="auth-reg-name" placeholder="Masalan: Dilshod Karimov" required />
+        </div>
+        <div class="field">
+          <label for="auth-reg-role">Lavozim / Rol</label>
+          <select id="auth-reg-role">
+            <option value="O‘qituvchi" selected>O‘qituvchi</option>
+            <option value="Talaba">Talaba</option>
+            <option value="Mutaxassis">Mutaxassis</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="auth-reg-user">Login (lotin harf va raqamlar)</label>
+          <input type="text" id="auth-reg-user" placeholder="Masalan: dilshod_edu" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="auth-reg-pass">Parol (kamida 4 belgi)</label>
+          <input type="password" id="auth-reg-pass" placeholder="Yangi parol yarating" autocomplete="new-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="btn-auth-register" style="width:100%;margin-top:6px">✨ Ro‘yxatdan o‘tish</button>
+      </form>
+
+      <div class="alert hidden" id="auth-alert"></div>
+
+      <div class="auth-divider">
+        <span>Talabamisiz? Xonaga parolsiz ulaning</span>
+      </div>
+      <div class="auth-student-row">
+        <input type="text" id="auth-student-room" placeholder="Xona kodi (masalan: 6578)" maxlength="8" />
+        <button type="button" class="btn btn-gold btn-sm" id="btn-auth-student-join">🎮 Kirish</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/assets/app.js?v=14"></script>
 </body>
 </html>

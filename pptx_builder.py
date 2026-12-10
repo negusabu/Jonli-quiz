@@ -586,10 +586,18 @@ def _legacy_build_pptx_bytes(slides: list, topic: str = "Jeo Quiz Taqdimot") -> 
     return buf.getvalue()
 
 
-def build_slides_print_html(slides: list, topic: str = "Jeo Quiz Taqdimot") -> bytes:
+def build_slides_print_html(slides: list, topic: str = "Jeo Quiz Taqdimot", template: dict = None) -> bytes:
     """
     Generates a high-resolution A4/16:9 print-ready HTML document for instant PDF saving.
     """
+    pal = (template or {}).get("palette") or ["0F2C67", "1D4ED8", "F59E0B", "FFFFFF", "F4F7FB"]
+    c_primary = f"#{str(pal[0]).lstrip('#')}" if len(pal) > 0 else "#0F2C67"
+    c_accent = f"#{str(pal[2] if len(pal) > 2 else (pal[1] if len(pal) > 1 else 'F59E0B')).lstrip('#')}"
+    tpl_label = (
+        f"Shablon: {template.get('id', '')} — {template.get('name', '')}"
+        if template and template.get("name")
+        else "Jeo Quiz"
+    )
     tone_css = {
         "blue": ("#EFF6FF", "#60A5FA", "#0F2C67"),
         "green": ("#ECFDF5", "#34D399", "#065F46"),
@@ -628,8 +636,8 @@ def build_slides_print_html(slides: list, topic: str = "Jeo Quiz Taqdimot") -> b
   {f'<div class="s-def">{defn}</div>' if defn else ''}
   {formula_html}
   <div class="cards-grid">{''.join(cards_html)}</div>
-  <div class="s-conc">✔ {conc}</div>
-  <div class="s-foot">Jeo Quiz | Slayd {idx + 1} / {total}</div>
+  <div class="s-conc" style="background:{c_primary}">✔ {conc}</div>
+  <div class="s-foot">{xml_escape(tpl_label)} | Slayd {idx + 1} / {total}</div>
 </section>"""
         )
 
@@ -638,10 +646,10 @@ def build_slides_print_html(slides: list, topic: str = "Jeo Quiz Taqdimot") -> b
 <style>
 @page {{ size: landscape; margin: 10mm; }}
 body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:#e2e8f0; margin:0; padding:16px; }}
-.toolbar {{ max-width:1040px; margin:0 auto 14px; display:flex; justify-content:space-between; align-items:center; background:#0F2C67; color:#fff; padding:12px 18px; border-radius:10px; }}
-.toolbar button {{ background:#F59E0B; color:#0F2C67; border:none; padding:9px 16px; border-radius:8px; font-weight:700; cursor:pointer; }}
+.toolbar {{ max-width:1040px; margin:0 auto 14px; display:flex; justify-content:space-between; align-items:center; background:{c_primary}; color:#fff; padding:12px 18px; border-radius:10px; }}
+.toolbar button {{ background:{c_accent}; color:#0F2C67; border:none; padding:9px 16px; border-radius:8px; font-weight:700; cursor:pointer; }}
 .slide {{ width:1040px; min-height:585px; margin:0 auto 20px; background:#F4F7FB; border-radius:14px; padding:22px 26px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 8px 24px rgba(15,44,103,.12); page-break-after:always; }}
-.s-head {{ background:#0F2C67; color:#fff; padding:14px 20px; border-radius:10px; }}
+.s-head {{ background:{c_primary}; color:#fff; padding:14px 20px; border-radius:10px; border-left:6px solid {c_accent}; }}
 .s-head h2 {{ margin:0; font-size:22px; }}
 .s-sub {{ color:#FDE047; font-size:13px; margin-top:4px; font-weight:600; }}
 .s-def {{ background:#EFF6FF; border:1.5px solid #60A5FA; color:#0F2C67; padding:12px 16px; border-radius:10px; font-size:15px; margin-top:12px; }}
@@ -662,13 +670,18 @@ body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans
 
 
 
-def build_pptx_bytes(
+def resolve_slides_template(topic: str = "Taqdimot", template_id: str = "auto") -> dict:
+    from slide_engine.template_selector import select_template
+    return select_template(topic=topic, template_id=template_id)
+
+
+def build_pptx_with_meta(
     slides,
     topic: str = "Taqdimot",
     template_id: str = "auto",
     language: str = "uz",
     **kwargs,
-):
+) -> tuple[bytes, dict]:
     if isinstance(slides, dict):
         slides = slides.get("slides") or []
     from slide_engine.template_selector import select_template, resolve_template_path
@@ -679,8 +692,24 @@ def build_pptx_bytes(
     tpl_path = resolve_template_path(tpl)
     planned = plan_slide_slots(slides, topic=topic, language=language, palette=tpl.get("palette"))
     try:
-        return build_from_template(tpl_path, planned)
+        return build_from_template(tpl_path, planned), tpl
     except Exception:
-        # Agar tanlangan fayl XML nuqsonli bo'lsa, 001-shablondan yig'amiz (eski ko'k-sariq emas)
         fallback_tpl = select_template(topic=topic, template_id="001")
-        return build_from_template(resolve_template_path(fallback_tpl), planned)
+        return build_from_template(resolve_template_path(fallback_tpl), planned), fallback_tpl
+
+
+def build_pptx_bytes(
+    slides,
+    topic: str = "Taqdimot",
+    template_id: str = "auto",
+    language: str = "uz",
+    **kwargs,
+):
+    data, _ = build_pptx_with_meta(
+        slides,
+        topic=topic,
+        template_id=template_id,
+        language=language,
+        **kwargs,
+    )
+    return data

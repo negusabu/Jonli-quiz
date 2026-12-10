@@ -1,0 +1,164 @@
+[
+  {
+    "domain": "economics",
+    "layout": "cause_effect_compare",
+    "title": "Talab, taklif va muvozanat",
+    "definition": "Bozor mexanizmidagi o'zgarishlar narx, hajm va xarajatlar orqali uzatiladi.",
+    "flow_steps": [
+      "Tashqi turtki",
+      "Narx signali",
+      "Ishlab chiqarish",
+      "Yangi muvozanat"
+    ],
+    "compare": {
+      "positive_title": "Kengayish ssenariysi",
+      "positive_steps": [
+        "Samaradorlik oshadi",
+        "Taklif kengayadi",
+        "Barqarorlik kuchayadi"
+      ],
+      "negative_title": "Cheklov ssenariysi",
+      "negative_steps": [
+        "Xarajat oshadi",
+        "Tanqislik kuchayadi",
+        "Xatar ortadi"
+      ]
+    }
+  },
+  {
+    "domain": "technology",
+    "layout": "mindmap_split",
+    "title": "Arxitektura va ma'lumot oqimi",
+    "definition": "Tizim sifati kirish ma'lumoti, qayta ishlash qoidasi va nazorat chegarasiga bog'liq.",
+    "cards": [
+      {
+        "badge": "1",
+        "title": "Kirish nazorati",
+        "text": "Format va cheklovlarni boshida tekshirish.",
+        "tone": "blue"
+      },
+      {
+        "badge": "2",
+        "title": "Modullilik",
+        "text": "Har bir bosqichni alohida sinash imkoniyati.",
+        "tone": "green"
+      },
+      {
+        "badge": "3",
+        "title": "Kuzatuv",
+        "text": "Xato manbasini yashirmasdan qayd etish.",
+        "tone": "gold"
+      }
+    ]
+  },
+  {
+    "domain": "education",
+    "layout": "quadrant_2x2",
+    "title": "O'zlashtirish va baholash mezonlari",
+    "definition": "Mavzuni tushunish ta'rif, misol, chegaraviy holat va mustaqil tekshiruvga tayanadi.",
+    "cards": [
+      {
+        "badge": "1",
+        "title": "Asosiy tushuncha",
+        "text": "Atamaning aniq chegarasini belgilash.",
+        "tone": "blue"
+      },
+      {
+        "badge": "2",
+        "title": "Amaliy misol",
+        "text": "Qoidani bitta real vaziyatda ko'rish.",
+        "tone": "green"
+      },
+      {
+        "badge": "3",
+        "title": "Keng tarqalgan xato",
+        "text": "Sabab va oqibatni almashtirib yuborish.",
+        "tone": "red"
+      },
+      {
+        "badge": "4",
+        "title": "Tekshiruv savoli",
+        "text": "Qoida qachon ishlamasligini aniqlash.",
+        "tone": "gold"
+      }
+    ]
+  },
+  {
+    "domain": "general",
+    "layout": "definition_formula",
+    "title": "Muammo chegarasi va asosiy omillar",
+    "definition": "Tahlilni boshlashdan oldin obyekt, vaqt oralig'i va o'lchov birligi aniqlanadi.",
+    "cards": [
+      {
+        "badge": "1",
+        "title": "Kontekst",
+        "text": "Jarayon qaysi sharoitda kechishini yozing.",
+        "tone": "blue"
+      },
+      {
+        "badge": "2",
+        "title": "Asosiy drayver",
+        "text": "Natijaga eng kuchli ta'sir qiluvchi omil.",
+        "tone": "green"
+      },
+      {
+        "badge": "3",
+        "title": "Cheklov",
+        "text": "Resurs, vaqt yoki qoida cheklovlari.",
+        "tone": "gold"
+      }
+    ]
+  },
+  {
+    "domain": "general",
+    "layout": "cause_effect_compare",
+    "title": "Foyda va xavf muvozanati",
+    "definition": "Har bir qaror kutilgan samara bilan birga ikkilamchi oqibat ham olib keladi.",
+    "compare": {
+      "positive_title": "Kutilgan samara",
+      "positive_steps": [
+        "Vaqt tejaladi",
+        "Jarayon tartiblanadi",
+        "Sifat barqarorlashadi"
+      ],
+      "negative_title": "Ehtimoliy xavf",
+      "negative_steps": [
+        "Xarajat oshishi",
+        "Noto'g'ri talqin",
+        "Ijro kechikishi"
+      ]
+    }
+  },
+  {
+    "domain": "general",
+    "layout": "quadrant_2x2",
+    "title": "Amaliy joriy etish bosqichlari",
+    "definition": "Katta o'zgarishni kichik sinov va o'lchanadigan mezon bilan boshlash xavfni kamaytiradi.",
+    "cards": [
+      {
+        "badge": "1",
+        "title": "Maqsad",
+        "text": "Bitta aniq muammoni tanlash.",
+        "tone": "blue"
+      },
+      {
+        "badge": "2",
+        "title": "Sinov",
+        "text": "Kichik guruhda natijani ko'rish.",
+        "tone": "green"
+      },
+      {
+        "badge": "3",
+        "title": "Tuzatish",
+        "text": "Xato chiqqan nuqtani qayta ishlash.",
+        "tone": "gold"
+      },
+      {
+        "badge": "4",
+        "title": "Kengaytirish",
+        "text": "Ishlagan yechimni ommalashtirish.",
+        "tone": "blue"
+      }
+    ]
+  }
+]

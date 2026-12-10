@@ -9,15 +9,69 @@ import urllib.parse
 import urllib.error
 from storage_manager import get_settings
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ACTIVE_GEMINI_DEFAULT = "gemini-2.5-flash"
+ACTIVE_GEMINI_FALLBACK = "gemini-2.5-pro"
+DEPRECATED_GEMINI_PREFIXES = (
+    "gemini-1.0",
+    "gemini-1.5",
+    "gemini-2.0",
+    "gemini-pro",
+    "gemini-flash",
+    "gemini-exp",
+)
+
+
+def _load_dotenv_file():
+    env_path = os.path.join(BASE_DIR, ".env")
+    if not os.path.isfile(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                key = k.strip()
+                if key.startswith("export "):
+                    key = key[7:].strip()
+                val = v.strip().strip('"').strip("'").strip()
+                if key and val and not os.environ.get(key):
+                    os.environ[key] = val
+    except Exception:
+        pass
+
+
+def _get_api_key(primary_name: str, *aliases: str) -> str:
+    _load_dotenv_file()
+    for name in (primary_name, *aliases):
+        val = (os.environ.get(name) or "").strip().strip('"').strip("'")
+        if val:
+            return val
+    return ""
+
+
+def normalize_gemini_model(model_name: str) -> str:
+    m = (model_name or "").strip()
+    if m.startswith("models/"):
+        m = m[len("models/"):]
+    low = m.lower()
+    if not low or any(low.startswith(p) for p in DEPRECATED_GEMINI_PREFIXES) or "lite" in low:
+        return ACTIVE_GEMINI_DEFAULT
+    return m
+
+
+GEMINI_API_KEY = _get_api_key("GEMINI_API_KEY", "GOOGLE_API_KEY")
+OPENROUTER_API_KEY = _get_api_key("OPENROUTER_API_KEY")
+GROQ_API_KEY = _get_api_key("GROQ_API_KEY")
 
 AI_USAGE_STATS = {
     "requests": 0,
     "estimated_tokens": 0,
     "last_provider": "Hali ishlatilmadi",
     "last_error": "",
+    "last_gemini_error": "",
 }
 
 ECON_KEYWORDS = (
@@ -62,11 +116,15 @@ def sanitize_payload(obj, allow_econ: bool):
 
 
 def get_ai_status() -> dict:
+    gem = _get_api_key("GEMINI_API_KEY", "GOOGLE_API_KEY")
+    orr = _get_api_key("OPENROUTER_API_KEY")
+    grq = _get_api_key("GROQ_API_KEY")
     return {
-        "gemini": bool(GEMINI_API_KEY),
-        "openrouter": bool(OPENROUTER_API_KEY),
-        "groq": bool(GROQ_API_KEY),
-        "any_active": bool(GEMINI_API_KEY or OPENROUTER_API_KEY or GROQ_API_KEY),
+        "gemini": bool(gem),
+        "openrouter": bool(orr),
+        "groq": bool(grq),
+        "any_active": bool(gem or orr or grq),
+        "gemini_models": [ACTIVE_GEMINI_DEFAULT, ACTIVE_GEMINI_FALLBACK],
         "stats": AI_USAGE_STATS,
     }
 
@@ -91,21 +149,51 @@ def extract_json_block(raw_text: str):
     return json.loads(text[start : end + 1])
 
 
-def _post_json(url: str, payload: dict, headers: dict, timeout: int = 40) -> dict:
+def _post_json(url: str, payload: dict, headers: dict, timeout: int = 45) -> dict:
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as he:
+        err_body = ""
+        try:
+            err_body = he.read().decode("utf-8", errors="replace")[:240]
+        except Exception:
+            pass
+        raise RuntimeError(f"HTTP {he.code}: {err_body or he.reason}") from he
+
+
+def _extract_gemini_text(res: dict) -> str:
+    candidates = res.get("candidates") or []
+    if not candidates:
+        block = (res.get("promptFeedback") or {}).get("blockReason")
+        if block:
+            raise ValueError(f"Gemini so'rovni blokladi: {block}")
+        return ""
+    parts = ((candidates[0].get("content") or {}).get("parts")) or []
+    # Gemini 2.5 thinking modellarida avval thought=True part kelishi mumkin
+    answer_parts = [
+        p.get("text", "")
+        for p in parts
+        if isinstance(p, dict) and not p.get("thought") and p.get("text")
+    ]
+    if answer_parts:
+        return "\n".join(answer_parts).strip()
+    all_parts = [p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text")]
+    return "\n".join(all_parts).strip()
 
 
 def _humanize_error(err: Exception) -> str:
     msg = str(err)
     if "429" in msg:
         return "So'rovlar limiti (429) to'ldi, zaxira modelga o'tilmoqda"
-    if "401" in msg or "403" in msg:
+    if "401" in msg or "403" in msg or "API_KEY_INVALID" in msg:
         return "API kalit noto'g'ri yoki ruxsat berilmagan"
     if "404" in msg:
         return "Tanlangan model topilmadi (404)"
+    if "400" in msg:
+        return f"So'rov formati xatosi (400): {msg[:90]}"
     if "503" in msg or "502" in msg:
         return "AI serveri vaqtincha band (503)"
     if "timed out" in msg.lower():
@@ -113,13 +201,19 @@ def _humanize_error(err: Exception) -> str:
     return msg[:140]
 
 
-def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **kwargs):
+def call_ai_json(prompt, system_prompt="", max_tokens=4096, temperature=None, **kwargs):
     """
     Returns (parsed_json, provider_label, friendly_error)
     """
     settings = get_settings()
     primary = settings.get("primary_ai", "auto")
     full_prompt = f"{system_prompt}\n\n{prompt}".strip() if system_prompt else prompt
+    temp_val = 0.4 if temperature is None else float(temperature)
+    max_tok = max(2048, min(8192, int(max_tokens or 4096)))
+
+    gemini_key = _get_api_key("GEMINI_API_KEY", "GOOGLE_API_KEY")
+    openrouter_key = _get_api_key("OPENROUTER_API_KEY")
+    groq_key = _get_api_key("GROQ_API_KEY")
 
     providers_order = ["gemini", "openrouter", "groq"]
     if primary in providers_order:
@@ -129,42 +223,43 @@ def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **
     errors = []
 
     for prov in providers_order:
-        if prov == "gemini" and GEMINI_API_KEY:
-            models = [
-                settings.get("gemini_model") or "gemini-2.5-flash",
-                "gemini-2.5-flash-lite",
-                "gemini-2.5-flash",
-            ]
-            for model in dict.fromkeys(models):
+        if prov == "gemini" and gemini_key:
+            cfg_model = normalize_gemini_model(settings.get("gemini_model") or "")
+            models = list(dict.fromkeys([cfg_model, ACTIVE_GEMINI_DEFAULT, ACTIVE_GEMINI_FALLBACK]))
+            gemini_errs = []
+            for model in models:
                 try:
                     url = (
                         f"https://generativelanguage.googleapis.com/v1beta/models/"
-                        f"{model}:generateContent?key={urllib.parse.quote(GEMINI_API_KEY)}"
+                        f"{urllib.parse.quote(model, safe='-.')}:generateContent?key={urllib.parse.quote(gemini_key)}"
                     )
                     payload = {
-                        "contents": [{"parts": [{"text": full_prompt}]}],
+                        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                         "generationConfig": {
-                            "temperature": 0.4,
+                            "temperature": temp_val,
+                            "maxOutputTokens": max_tok,
                             "responseMimeType": "application/json",
                         },
                     }
-                    res = _post_json(url, payload, {"Content-Type": "application/json"}, timeout=40)
-                    text = (
-                        res.get("candidates", [{}])[0]
-                        .get("content", {})
-                        .get("parts", [{}])[0]
-                        .get("text", "")
-                    )
+                    if system_prompt:
+                        payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
+                    res = _post_json(url, payload, {"Content-Type": "application/json"}, timeout=50)
+                    text = _extract_gemini_text(res)
                     parsed = extract_json_block(text)
                     AI_USAGE_STATS["requests"] += 1
                     AI_USAGE_STATS["estimated_tokens"] += (len(full_prompt) + len(text)) // 4
                     AI_USAGE_STATS["last_provider"] = f"Gemini ({model})"
                     AI_USAGE_STATS["last_error"] = ""
+                    AI_USAGE_STATS["last_gemini_error"] = ""
                     return parsed, f"Gemini ({model})", ""
                 except Exception as e:
-                    errors.append(f"Gemini/{model}: {_humanize_error(e)}")
+                    h_err = _humanize_error(e)
+                    gemini_errs.append(f"{model}: {h_err}")
+                    errors.append(f"Gemini/{model}: {h_err}")
+            if gemini_errs:
+                AI_USAGE_STATS["last_gemini_error"] = " | ".join(gemini_errs)
 
-        elif prov == "openrouter" and OPENROUTER_API_KEY:
+        elif prov == "openrouter" and openrouter_key:
             models = [
                 settings.get("openrouter_model") or "openai/gpt-4o-mini",
                 "openrouter/free",
@@ -176,14 +271,19 @@ def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **
                     if system_prompt:
                         msgs.append({"role": "system", "content": system_prompt})
                     msgs.append({"role": "user", "content": prompt})
-                    payload = {"model": model, "messages": msgs, "temperature": 0.4}
+                    payload = {
+                        "model": model,
+                        "messages": msgs,
+                        "temperature": temp_val,
+                        "max_tokens": max_tok,
+                    }
                     headers = {
                         "Content-Type": "application/json",
-                        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                        "Authorization": f"Bearer {openrouter_key}",
                         "HTTP-Referer": "https://jeopardy-viym.onrender.com",
                         "X-Title": "Jeo Quiz EdTech",
                     }
-                    res = _post_json(url, payload, headers, timeout=40)
+                    res = _post_json(url, payload, headers, timeout=45)
                     text = res["choices"][0]["message"]["content"]
                     parsed = extract_json_block(text)
                     AI_USAGE_STATS["requests"] += 1
@@ -194,7 +294,7 @@ def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **
                 except Exception as e:
                     errors.append(f"OpenRouter/{model}: {_humanize_error(e)}")
 
-        elif prov == "groq" and GROQ_API_KEY:
+        elif prov == "groq" and groq_key:
             models = [
                 settings.get("groq_model") or "llama-3.3-70b-versatile",
                 "llama-3.1-8b-instant",
@@ -206,13 +306,18 @@ def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **
                     if system_prompt:
                         msgs.append({"role": "system", "content": system_prompt})
                     msgs.append({"role": "user", "content": prompt})
-                    payload = {"model": model, "messages": msgs, "temperature": 0.4}
+                    payload = {
+                        "model": model,
+                        "messages": msgs,
+                        "temperature": temp_val,
+                        "max_tokens": max_tok,
+                    }
                     headers = {
                         "Content-Type": "application/json",
-                        "Authorization": f"Bearer {GROQ_API_KEY}",
+                        "Authorization": f"Bearer {groq_key}",
                         "User-Agent": "JeoQuizEdTech/2.0",
                     }
-                    res = _post_json(url, payload, headers, timeout=40)
+                    res = _post_json(url, payload, headers, timeout=45)
                     text = res["choices"][0]["message"]["content"]
                     parsed = extract_json_block(text)
                     AI_USAGE_STATS["requests"] += 1
@@ -223,7 +328,7 @@ def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **
                 except Exception as e:
                     errors.append(f"Groq/{model}: {_humanize_error(e)}")
 
-    if not (GEMINI_API_KEY or OPENROUTER_API_KEY or GROQ_API_KEY):
+    if not (gemini_key or openrouter_key or groq_key):
         err_msg = "Serverda hech qanday AI kalit (GEMINI_API_KEY, OPENROUTER_API_KEY yoki GROQ_API_KEY) topilmadi."
     else:
         err_msg = "Barcha AI modellar band yoki xato qaytardi: " + " | ".join(errors[-3:])
@@ -685,8 +790,10 @@ Faqat quyidagi JSON formatida javob ber (boshqa matn yozma):
   ]
 }}"""
 
-    data, provider, err = call_ai_json(prompt, temperature=0.35)
+    data, provider, err = call_ai_json(prompt, max_tokens=8192, temperature=0.35)
     if err or not isinstance(data, dict):
+        if not get_ai_status().get("any_active"):
+            return None, provider, err
         return _BASE_GENERATE_SLIDES_CONTENT(
             topic=topic,
             slide_count=s_count,
@@ -746,6 +853,6 @@ Faqat quyidagi JSON formatida javob ber (boshqa matn yozma):
         cleaned_slides.append(item)
 
     if not allow_econ:
-        cleaned_slides = sanitize_payload(cleaned_slides)
+        cleaned_slides = sanitize_payload(cleaned_slides, allow_econ)
 
     return {"slides": cleaned_slides}, provider, ""

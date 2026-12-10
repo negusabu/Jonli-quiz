@@ -1,8 +1,11 @@
 const urlParams = new URLSearchParams(window.location.search);
+const INITIAL_HAS_ROOM_PARAM = urlParams.has("room");
 
 const APP = {
   roomId: urlParams.get("room") || "6578",
   activeTab: "dashboard",
+  currentUser: null,
+  authToken: localStorage.getItem("jeo_auth_token") || "",
   settings: {},
   aiStatus: {},
   dashboard: {},
@@ -10,6 +13,7 @@ const APP = {
   generatedQuiz: null,
   slidesDeck: [],
   templatesList: [],
+  selectedTemplate: null,
   slidesTopic: "",
   slideIdx: 0,
   livePicked: {},
@@ -51,15 +55,25 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
+function _authHeaders(extra = {}) {
+  const h = { ...extra };
+  if (APP.authToken) h["X-Auth-Token"] = APP.authToken;
+  return h;
+}
+
 async function apiGet(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, {
+    credentials: "same-origin",
+    headers: _authHeaders(),
+  });
   return await res.json();
 }
 
 async function apiPost(url, body) {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    headers: _authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   return await res.json();
@@ -99,21 +113,154 @@ function switchTab(tab) {
   if (tab === "live") renderLiveArena();
 }
 
+function updateUserProfileUI() {
+  const u = APP.currentUser;
+  const logoutBtn = $("btn-logout");
+  if (u) {
+    const uname = u.display_name || u.username || "Foydalanuvchi";
+    const urole = u.role || "O‘qituvchi";
+    $("sidebar-user-name").textContent = uname;
+    $("sidebar-user-role").textContent = urole;
+    $("sidebar-avatar").textContent = uname.charAt(0).toUpperCase();
+    $("dash-welcome-name").textContent = uname;
+    if (logoutBtn) logoutBtn.classList.remove("hidden");
+  } else {
+    const localName = (localStorage.getItem("jeo_user_name") || "").trim();
+    const uname = localName || (INITIAL_HAS_ROOM_PARAM ? "Talaba (Mehmon)" : "Tizimga kirish");
+    const urole = localName
+      ? localStorage.getItem("jeo_user_role") || "Ishtirokchi"
+      : INITIAL_HAS_ROOM_PARAM
+      ? `Xona #${APP.roomId}`
+      : "O‘qituvchi kabineti";
+    $("sidebar-user-name").textContent = uname;
+    $("sidebar-user-role").textContent = urole;
+    $("sidebar-avatar").textContent = localName ? localName.charAt(0).toUpperCase() : "?";
+    $("dash-welcome-name").textContent = localName || "Mehmon";
+    if (logoutBtn) logoutBtn.classList.add("hidden");
+  }
+}
+
+function switchAuthTab(mode = "login") {
+  const isReg = mode === "register";
+  $("tab-auth-login")?.classList.toggle("active", !isReg);
+  $("tab-auth-register")?.classList.toggle("active", isReg);
+  $("auth-login-form")?.classList.toggle("hidden", isReg);
+  $("auth-register-form")?.classList.toggle("hidden", !isReg);
+  showAlert("auth-alert", "");
+}
+
+function openAuthModal(mode = "login") {
+  switchAuthTab(mode);
+  $("auth-modal")?.classList.remove("hidden");
+}
+
+function closeAuthModal() {
+  $("auth-modal")?.classList.add("hidden");
+}
+
+async function handleAuthSuccess(res) {
+  APP.currentUser = res.user || null;
+  APP.authToken = res.token || "";
+  if (APP.authToken) localStorage.setItem("jeo_auth_token", APP.authToken);
+  if (APP.currentUser?.display_name) {
+    localStorage.setItem("jeo_user_name", APP.currentUser.display_name);
+    localStorage.setItem("jeo_user_role", APP.currentUser.role || "O‘qituvchi");
+  }
+  closeAuthModal();
+  updateUserProfileUI();
+  if (res.dashboard) {
+    APP.dashboard = res.dashboard;
+    renderDashboard();
+  } else {
+    await bootstrap();
+  }
+  if (APP.activeTab === "library") loadLibrary();
+  if (APP.activeTab === "results") loadResults();
+}
+
+async function submitLoginForm(e) {
+  e?.preventDefault();
+  const username = $("auth-login-user").value.trim();
+  const password = $("auth-login-pass").value;
+  if (!username || !password) {
+    showAlert("auth-alert", "Login va parolni kiriting.", "error");
+    return;
+  }
+  $("btn-auth-login").disabled = true;
+  try {
+    const res = await apiPost("/api/auth/login", { username, password });
+    if (!res.ok) {
+      showAlert("auth-alert", res.error || "Kirishda xatolik.", "error");
+      return;
+    }
+    await handleAuthSuccess(res);
+  } finally {
+    $("btn-auth-login").disabled = false;
+  }
+}
+
+async function submitRegisterForm(e) {
+  e?.preventDefault();
+  const display_name = $("auth-reg-name").value.trim();
+  const role = $("auth-reg-role").value;
+  const username = $("auth-reg-user").value.trim();
+  const password = $("auth-reg-pass").value;
+  if (!username || !password) {
+    showAlert("auth-alert", "Login va parolni to‘liq kiriting.", "error");
+    return;
+  }
+  $("btn-auth-register").disabled = true;
+  try {
+    const res = await apiPost("/api/auth/register", {
+      display_name,
+      role,
+      username,
+      password,
+    });
+    if (!res.ok) {
+      showAlert("auth-alert", res.error || "Ro‘yxatdan o‘tishda xatolik.", "error");
+      return;
+    }
+    await handleAuthSuccess(res);
+  } finally {
+    $("btn-auth-register").disabled = false;
+  }
+}
+
+async function logoutUser() {
+  await apiPost("/api/auth/logout", {});
+  APP.currentUser = null;
+  APP.authToken = "";
+  localStorage.removeItem("jeo_auth_token");
+  localStorage.removeItem("jeo_user_name");
+  localStorage.removeItem("jeo_user_role");
+  APP.dashboard = {
+    total_games: 0,
+    avg_percentage: 0,
+    saved_quizzes: 0,
+    saved_slides: 0,
+    recent_results: [],
+    recent_library: [],
+  };
+  updateUserProfileUI();
+  renderDashboard();
+  if (APP.activeTab === "library") loadLibrary();
+  if (APP.activeTab === "results") loadResults();
+  if (!INITIAL_HAS_ROOM_PARAM) openAuthModal("login");
+}
+
 async function bootstrap() {
   try {
     const data = await apiGet(`/api/bootstrap?room=${encodeURIComponent(APP.roomId)}`);
     if (!data.ok) return;
+    APP.currentUser = data.user || null;
     APP.settings = data.settings || {};
     APP.aiStatus = data.ai_status || {};
     APP.dashboard = data.dashboard || {};
     APP.roomState = data.state || null;
 
     applyTheme(APP.settings.theme || "light");
-    const uname = APP.settings.user_name || "Abubakr";
-    $("sidebar-user-name").textContent = uname;
-    $("sidebar-user-role").textContent = APP.settings.role || "EdTech Creator";
-    $("sidebar-avatar").textContent = uname.charAt(0).toUpperCase();
-    $("dash-welcome-name").textContent = uname;
+    updateUserProfileUI();
 
     $("topbar-room").textContent = `#${APP.roomId}`;
     const aiBadge = $("topbar-ai-badge");
@@ -138,12 +285,23 @@ async function bootstrap() {
     if (bootSlides.length) {
       APP.slidesDeck = bootSlides;
       APP.slidesTopic = APP.roomState.slides_topic || APP.roomState.topic;
+      APP.selectedTemplate = APP.roomState.slides_template_info || null;
     }
 
     populateSettingsForm();
-    loadSlideTemplates();
+    await loadSlideTemplates();
     renderDashboard();
     renderLiveArena();
+    if (APP.slidesDeck.length) renderSlideWorkspace();
+
+    if (!APP.currentUser) {
+      if (INITIAL_HAS_ROOM_PARAM) {
+        closeAuthModal();
+        switchTab("live");
+      } else {
+        openAuthModal("login");
+      }
+    }
   } catch (e) {
     console.error("Bootstrap xatosi:", e);
   }
@@ -198,6 +356,10 @@ async function liveAction(payload) {
   if (res.ok && res.state) {
     APP.roomState = res.state;
     renderLiveArena();
+  }
+  if (res.dashboard) {
+    APP.dashboard = res.dashboard;
+    renderDashboard();
   }
   return res;
 }
@@ -412,6 +574,10 @@ async function startSoloGame(customData = null) {
       if (!res.ok) {
         showAlert("solo-alert", `Xatolik: ${res.error}`, "error");
         return;
+      }
+      if (res.dashboard) {
+        APP.dashboard = res.dashboard;
+        renderDashboard();
       }
       payload = res.data;
     }
@@ -669,8 +835,25 @@ async function generateQuizStudio() {
       showAlert("quiz-gen-alert", `Xatolik: ${res.error}`, "error");
       return;
     }
-    showAlert("quiz-gen-alert", `✔ Tayyor! Model: ${res.provider}`, "success");
-    APP.generatedQuiz = { mode, topic, difficulty, language, payload: res.data };
+    const autoMsg = res.auto_saved ? " • Kutubxonaga avtomatik saqlandi!" : "";
+    showAlert("quiz-gen-alert", `✔ Tayyor! Model: ${res.provider}${autoMsg}`, "success");
+    APP.generatedQuiz = {
+      mode,
+      topic,
+      difficulty,
+      language,
+      payload: res.data,
+      library_id: res.library_item?.id || "",
+    };
+    if (res.dashboard) {
+      APP.dashboard = res.dashboard;
+      renderDashboard();
+    }
+    if ($("btn-save-quiz-lib")) {
+      $("btn-save-quiz-lib").textContent = res.auto_saved
+        ? "✔ Avtomatik saqlandi"
+        : "💾 Kutubxonaga saqlash";
+    }
     renderQuizPreview();
   } finally {
     $("btn-gen-quiz").disabled = false;
@@ -718,6 +901,7 @@ async function saveQuizToLibrary() {
   const g = APP.generatedQuiz;
   if (!g) return;
   const res = await apiPost("/api/library/save", {
+    id: g.library_id || undefined,
     item_type: "quiz",
     mode: g.mode,
     title: g.topic,
@@ -727,21 +911,29 @@ async function saveQuizToLibrary() {
     payload: g.payload,
   });
   if (res.ok) {
+    if (res.item?.id) g.library_id = res.item.id;
     APP.dashboard = res.dashboard || APP.dashboard;
     renderDashboard();
     showAlert("quiz-gen-alert", "✔ Viktorina Savollar kutubxonasiga saqlandi!", "success");
+  } else if (res.error) {
+    showAlert("quiz-gen-alert", `Xatolik: ${res.error}`, "error");
+    if (!APP.currentUser) openAuthModal("login");
   }
 }
 
 async function launchQuizToLive() {
   const g = APP.generatedQuiz;
   if (!g) return;
-  await liveAction({
+  const res = await liveAction({
     action: "load_quiz_data",
+    library_id: g.library_id || "",
     mode: g.mode,
     topic: g.topic,
+    difficulty: g.difficulty,
+    language: g.language,
     data: g.payload,
   });
+  if (res.library_item?.id) g.library_id = res.library_item.id;
   switchTab("live");
 }
 
@@ -774,8 +966,22 @@ async function loadSlideTemplates() {
         .join("");
     sel.value = cur;
     if (!sel._boundChange) {
-      sel.addEventListener("change", () => {
-        if (APP.slidesDeck.length) renderSlideWorkspace();
+      sel.addEventListener("change", async () => {
+        const picked = sel.value || "auto";
+        if (picked !== "auto") {
+          const found = (APP.templatesList || []).find((t) => t.id === picked);
+          if (found) APP.selectedTemplate = found;
+        }
+        if (APP.slidesDeck.length) {
+          const upd = await apiPost("/api/update_slides", {
+            room: APP.roomId,
+            topic: APP.slidesTopic,
+            slides: APP.slidesDeck,
+            template_id: picked,
+          });
+          if (upd.ok && upd.template) APP.selectedTemplate = upd.template;
+          renderSlideWorkspace();
+        }
       });
       sel._boundChange = true;
     }
@@ -829,22 +1035,24 @@ async function generateSlidesStudio() {
     APP.slidesDeck = slides;
     APP.slidesTopic = topic;
     APP.slideIdx = 0;
+    if (res.template) APP.selectedTemplate = res.template;
+    const tplLabel = res.template ? ` • Shablon: ${res.template.id} — ${res.template.name}` : "";
     if (res.source === "skeleton") {
       showAlert(
         "slide-gen-alert",
-        `⚠️ AI ishlamadi (${res.ai_error || "xato"}). Smart Skeleton + Slide Bank karkasi ochildi — tahrirlash mumkin.`,
+        `⚠️ AI ishlamadi (${res.ai_error || "xato"}). Smart Skeleton + Slide Bank karkasi ochildi${tplLabel}.`,
         "info"
       );
     } else if (res.source === "cache") {
       showAlert(
         "slide-gen-alert",
-        `⚡ ${APP.slidesDeck.length} ta slayd keshdan olindi (manba: cache).`,
+        `⚡ ${APP.slidesDeck.length} ta slayd keshdan olindi (manba: cache)${tplLabel}.`,
         "success"
       );
     } else {
       showAlert(
         "slide-gen-alert",
-        `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${res.provider} • manba: ai)`,
+        `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${res.provider} • manba: ai)${tplLabel}`,
         "success"
       );
     }
@@ -895,9 +1103,16 @@ function renderSlideWorkspace() {
 
   const selTplId = $("slide-template")?.value || "auto";
   const activeTpl =
-    (APP.templatesList || []).find((t) => t.id === selTplId) ||
+    (selTplId !== "auto" && (APP.templatesList || []).find((t) => t.id === selTplId)) ||
+    APP.selectedTemplate ||
+    APP.roomState?.slides_template_info ||
+    (APP.templatesList || []).find((t) => t.id === APP.roomState?.slides_template) ||
     (APP.templatesList || [])[0] ||
     { id: "001", name: "Corporate Premium", palette: ["0F2C67", "1D4ED8", "F59E0B", "FFFFFF", "F1F5F9"] };
+  APP.selectedTemplate = activeTpl;
+  if ($("slide-active-template")) {
+    $("slide-active-template").textContent = `🎨 Shablon: ${activeTpl.id} — ${activeTpl.name}`;
+  }
   const pal = activeTpl.palette || ["0F2C67", "1D4ED8", "F59E0B", "FFFFFF", "F1F5F9"];
   const cPrimary = `#${pal[0] || "0F2C67"}`;
   const cAccent = `#${pal[1] || "1D4ED8"}`;
@@ -1024,18 +1239,27 @@ async function applySlideEdit() {
 
 async function saveSlidesToLibrary() {
   if (!APP.slidesDeck.length) return;
+  const tplId =
+    ($("slide-template")?.value && $("slide-template").value !== "auto"
+      ? $("slide-template").value
+      : APP.selectedTemplate?.id) || "auto";
   const res = await apiPost("/api/library/save", {
     item_type: "slides",
     mode: "slides",
     title: APP.slidesTopic || "Taqdimot",
     topic: APP.slidesTopic || "Taqdimot",
     language: $("slide-lang").value,
-    payload: { slides: APP.slidesDeck },
+    template_id: tplId,
+    template_name: APP.selectedTemplate?.name || "",
+    payload: { slides: APP.slidesDeck, template_id: tplId },
   });
   if (res.ok) {
     APP.dashboard = res.dashboard || APP.dashboard;
     renderDashboard();
     showAlert("slide-gen-alert", "✔ Taqdimot Kutubxonaga saqlandi!", "success");
+  } else if (res.error) {
+    showAlert("slide-gen-alert", `Xatolik: ${res.error}`, "error");
+    if (!APP.currentUser) openAuthModal("login");
   }
 }
 
@@ -1045,6 +1269,15 @@ async function loadLibrary() {
   const q = $("lib-search").value.trim().toLowerCase();
   const res = await apiGet(`/api/library?type=${encodeURIComponent(itype)}`);
   if (!res.ok) return;
+  if (res.requires_auth) {
+    $("library-grid").innerHTML = `
+      <div class="stage-card" style="grid-column:1/-1">
+        <h4>🔐 Shaxsiy kutubxonani ko‘rish uchun tizimga kiring</h4>
+        <p class="list-row-sub" style="margin:8px 0 12px">Har bir o‘qituvchi/foydalanuvchining saqlangan viktorina va taqdimotlari o‘z akkauntiga bog‘lanadi.</p>
+        <button class="btn btn-primary btn-sm" onclick="openAuthModal('login')">🔐 Kirish / Ro‘yxatdan o‘tish</button>
+      </div>`;
+    return;
+  }
   const items = (res.items || []).filter(
     (x) =>
       !q ||
@@ -1060,7 +1293,7 @@ async function loadLibrary() {
         <div>
           <span class="badge-tag">${it.item_type === "slides" ? "📽️ Taqdimot" : "📝 Viktorina"}</span>
           <h4 style="margin:8px 0 4px">${esc(it.title)}</h4>
-          <div class="list-row-sub">Mavzu: ${esc(it.topic)}</div>
+          <div class="list-row-sub">Mavzu: ${esc(it.topic)}${it.template_name ? ` • Shablon: ${esc(it.template_name)}` : ""}</div>
         </div>
         <div class="btn-row">
           <button class="btn btn-primary btn-sm" onclick="openLibraryItem('${esc(it.id)}')">Ochish</button>
@@ -1080,6 +1313,14 @@ async function openLibraryItem(id) {
     APP.slidesDeck = (it.payload && it.payload.slides) || [];
     APP.slidesTopic = it.topic || it.title;
     APP.slideIdx = 0;
+    if (res.template) {
+      APP.selectedTemplate = res.template;
+    } else if (it.template_id) {
+      APP.selectedTemplate = (APP.templatesList || []).find((t) => t.id === it.template_id) || null;
+    }
+    if ($("slide-template") && APP.selectedTemplate?.id) {
+      $("slide-template").value = APP.selectedTemplate.id;
+    }
     switchTab("slides");
     renderSlideWorkspace();
   } else {
@@ -1278,19 +1519,49 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-apply-slide-edit").addEventListener("click", applySlideEdit);
   $("btn-save-slides-lib").addEventListener("click", saveSlidesToLibrary);
   $("btn-download-pptx").addEventListener("click", () => {
-    const tplId = $("slide-template")?.value || "auto";
+    const selVal = $("slide-template")?.value || "auto";
+    const tplId = selVal !== "auto" ? selVal : (APP.selectedTemplate?.id || "auto");
     window.open(`/api/export_pptx?room=${encodeURIComponent(APP.roomId)}&template=${encodeURIComponent(tplId)}`, "_blank");
   });
   $("btn-download-pdf").addEventListener("click", () => {
     window.open(`/api/export_pdf?room=${encodeURIComponent(APP.roomId)}`, "_blank");
   });
   $("btn-send-slides-tg").addEventListener("click", async () => {
-    const res = await apiPost("/api/send_telegram", { room: APP.roomId, send_type: "pptx" });
+    const selVal = $("slide-template")?.value || "auto";
+    const tplId = selVal !== "auto" ? selVal : (APP.selectedTemplate?.id || "auto");
+    const res = await apiPost("/api/send_telegram", { room: APP.roomId, send_type: "pptx", template_id: tplId });
     showAlert(
       "slide-gen-alert",
       res.ok ? "✔ PowerPoint (.pptx) fayli Telegramga yuborildi!" : `Xatolik: ${res.error}`,
       res.ok ? "success" : "error"
     );
+  });
+
+  // Auth & Room Join
+  $("btn-profile-login")?.addEventListener("click", () => {
+    if (APP.currentUser) switchTab("settings");
+    else openAuthModal("login");
+  });
+  $("btn-logout")?.addEventListener("click", logoutUser);
+  $("btn-close-auth-modal")?.addEventListener("click", closeAuthModal);
+  $("tab-auth-login")?.addEventListener("click", () => switchAuthTab("login"));
+  $("tab-auth-register")?.addEventListener("click", () => switchAuthTab("register"));
+  $("auth-login-form")?.addEventListener("submit", submitLoginForm);
+  $("auth-register-form")?.addEventListener("submit", submitRegisterForm);
+  $("btn-auth-student-join")?.addEventListener("click", () => {
+    const code = ($("auth-student-room").value || "").replace(/[^0-9A-Za-z]/g, "").slice(0, 8);
+    if (!code) {
+      showAlert("auth-alert", "Xona kodini kiriting (masalan: 6578).", "error");
+      return;
+    }
+    window.location.href = `/?room=${encodeURIComponent(code)}`;
+  });
+  $("btn-join-room")?.addEventListener("click", () => {
+    const code = prompt("Kirish uchun xona kodini kiriting:", APP.roomId);
+    if (code !== null) {
+      const clean = code.replace(/[^0-9A-Za-z]/g, "").slice(0, 8);
+      if (clean) window.location.href = `/?room=${encodeURIComponent(clean)}`;
+    }
   });
 
   // Library & Settings
@@ -1379,9 +1650,9 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
   function getRoom() {
     const url = new URL(window.location.href);
     let r = (url.searchParams.get("room") || "").replace(/[^0-9A-Za-z]/g, "");
-    if (!r || r === "6578") {
+    if (!r || (!INITIAL_HAS_ROOM_PARAM && r === "6578")) {
       r = localStorage.getItem("jeo_my_room") || "";
-      if (!r || r === "6578") {
+      if (!r || (!INITIAL_HAS_ROOM_PARAM && r === "6578")) {
         r = String(Math.floor(1000 + Math.random() * 9000));
         localStorage.setItem("jeo_my_room", r);
       }
@@ -1402,22 +1673,9 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
     if (topRoom && topRoom.textContent !== "#" + r) topRoom.textContent = "#" + r;
     if (liveRoom && liveRoom.textContent !== "#" + r) liveRoom.textContent = "#" + r;
 
-    const savedName = (localStorage.getItem("jeo_user_name") || "").trim();
-    const savedRole = (localStorage.getItem("jeo_user_role") || "").trim();
-    const nameEl = document.getElementById("sidebar-user-name");
-    const roleEl = document.getElementById("sidebar-user-role");
-    const avEl = document.getElementById("sidebar-avatar");
-    const welcomeEl = document.getElementById("dash-welcome-name");
-
-    const nm = savedName || "Kirish / Ismingiz";
-    const rl = savedName ? (savedRole || "Ishtirokchi") : "Profilni sozlash";
-    const av = savedName ? savedName[0].toUpperCase() : "?";
-    const wl = savedName || "Mehmon";
-
-    if (nameEl && nameEl.textContent !== nm) nameEl.textContent = nm;
-    if (roleEl && roleEl.textContent !== rl) roleEl.textContent = rl;
-    if (avEl && avEl.textContent !== av) avEl.textContent = av;
-    if (welcomeEl && welcomeEl.textContent !== wl) welcomeEl.textContent = wl;
+    if (typeof APP !== "undefined" && typeof updateUserProfileUI === "function") {
+      updateUserProfileUI();
+    }
   }
 
   applyAll();
