@@ -113,7 +113,7 @@ def _humanize_error(err: Exception) -> str:
     return msg[:140]
 
 
-def call_ai_json(prompt: str, system_prompt: str = "") -> tuple:
+def call_ai_json(prompt, system_prompt="", max_tokens=2500, temperature=None, **kwargs):
     """
     Returns (parsed_json, provider_label, friendly_error)
     """
