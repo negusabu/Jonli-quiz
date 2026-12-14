@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="uz" data-theme="light">
+<html lang="uz" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jeo Quiz — AI EdTech Platformasi</title>
-  <link rel="stylesheet" href="/assets/app.css?v=6" />
+  <link rel="stylesheet" href="/assets/app.css?v=simple6" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <div>
         <div class="brand">
-          <div class="brand-logo">⚡</div>
+          <div class="brand-logo">✳</div>
           <div>
             <div class="brand-name">Jeo Quiz</div>
-            <div class="brand-sub">AI EdTech Studio</div>
+            <div class="brand-sub">THE LEARNING ARENA</div>
           </div>
         </div>
         <nav class="nav-list">
@@ -28,7 +28,7 @@
           <button class="nav-item" data-tab="settings"><span class="nav-ico">⚙️</span> Sozlamalar</button>
         </nav>
       </div>
-      <div class="sidebar-footer">
+      <div class="sidebar-footer"><div class="sidebar-edition"><span class="pulse-dot"></span> JEO QUIZ 2.0 <span>● ONLINE STUDIO</span></div>
         <div class="user-footer-row">
           <div class="user-card" id="btn-profile-login" style="cursor:pointer;flex:1;" title="Akkauntga kirish yoki profil">
             <div class="user-avatar" id="sidebar-avatar">?</div>
@@ -46,7 +46,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <button class="icon-btn mobile-only" id="btn-menu-toggle">☰</button>
-          <h1 class="page-title" id="topbar-title">Dashboard</h1>
+          <div class="topbar-heading"><div class="topbar-crumb">WORKSPACE <span>/</span> OVERVIEW</div><h1 class="page-title" id="topbar-title">Dashboard</h1></div>
         </div>
         <div class="topbar-right">
           <div class="pill">
@@ -62,69 +62,48 @@
       <main class="content">
         <!-- 1. DASHBOARD -->
         <section class="tab-section active" id="sec-dashboard">
+          <div class="studio-eyebrow"><span class="pulse-dot"></span> JEO QUIZ / INTERAKTIV TA’LIM PLATFORMASI <span class="eyebrow-end">STUDIO 2.0</span></div>
           <div class="hero-banner">
-            <div>
-              <h2>Xush kelibsiz, <span id="dash-welcome-name">Mehmon</span>! 👋</h2>
-              <p>Interaktiv jamoaviy viktorinalar, mustaqil testlar va akademik infografika slaydlarini bir joyda boshqaring.</p>
+            <div class="hero-copy">
+              <div class="hero-kicker">✦ O‘QITISHNING YANGI DAVRI</div>
+              <h2>Bilimni <em>o‘yinga</em><br>aylantiring<span class="hero-period">.</span></h2>
+              <p>Xush kelibsiz, <strong id="dash-welcome-name">Mehmon</strong>! Jonli musobaqalar, sun’iy intellekt va ijodiy taqdimotlar — barchasi bitta arenada.</p>
+              <div class="hero-actions">
+                <button class="btn btn-gold" data-jump="live">O‘yinni boshlash <span aria-hidden="true">↗</span></button>
+                <button class="btn btn-light" data-jump="ai-quiz">✦ AI bilan yaratish</button>
+              </div>
+              <div class="hero-foot"><span class="hero-online-dot"></span> LIVE ARENA <span class="hero-foot-line"></span> O‘RGAN · O‘YNA · G‘ALABA QOZON</div>
             </div>
-            <div class="hero-actions">
-              <button class="btn btn-gold" data-jump="live">🎮 Jonli o‘yin</button>
-              <button class="btn btn-light" data-jump="ai-quiz">✨ AI Quiz yaratish</button>
-              <button class="btn btn-light" data-jump="slides">📽️ AI Slayd yaratish</button>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="orbit orbit-outer"></div><div class="orbit orbit-inner"></div>
+              <div class="orbit-chip chip-one">✦ AI</div><div class="orbit-chip chip-two">+100</div><div class="orbit-chip chip-three">★</div>
+              <div class="hero-core"><div class="hero-core-inner">⚡</div></div>
+              <div class="visual-caption">JEO<span>QUIZ</span><small>THE LEARNING ARENA</small></div>
             </div>
           </div>
-
+          <div class="section-heading"><div><div class="section-kicker">TEZKOR BOSHLASH</div><h2>Bugun nima yaratamiz?</h2></div><span class="section-meta">01 / ISH MAYDONI</span></div>
+          <div class="launch-grid">
+            <button class="launch-card launch-live" data-jump="live"><span class="launch-top"><span class="launch-number">01 — LIVE</span><span class="launch-arrow">↗</span></span><span class="launch-symbol">◈</span><span class="launch-title">Jonli o‘yin</span><span class="launch-desc">Jamoalarni birlashtiring. Bilimlar bellashuvini boshlang.</span><span class="launch-bottom">ARENAGA O‘TISH <span>→</span></span></button>
+            <button class="launch-card launch-ai" data-jump="ai-quiz"><span class="launch-top"><span class="launch-number">02 — AI QUIZ</span><span class="launch-arrow">↗</span></span><span class="launch-symbol">✳</span><span class="launch-title">AI Quiz Studio</span><span class="launch-desc">Mavzuni kiriting. Savollarni sun’iy intellekt yaratsin.</span><span class="launch-bottom">SAVOL YARATISH <span>→</span></span></button>
+            <button class="launch-card launch-slide" data-jump="slides"><span class="launch-top"><span class="launch-number">03 — PRESENT</span><span class="launch-arrow">↗</span></span><span class="launch-symbol">▧</span><span class="launch-title">Taqdimot Studio</span><span class="launch-desc">G‘oyalaringizni professional slaydlarga aylantiring.</span><span class="launch-bottom">SLAYD YARATISH <span>→</span></span></button>
+            <button class="launch-card launch-solo" data-jump="solo"><span class="launch-top"><span class="launch-number">04 — SOLO</span><span class="launch-arrow">↗</span></span><span class="launch-symbol">◎</span><span class="launch-title">Solo Challenge</span><span class="launch-desc">O‘zingizni sinang. Har bir savolda kuchliroq bo‘ling.</span><span class="launch-bottom">MASHQNI BOSHLASH <span>→</span></span></button>
+          </div>
+          <div class="section-heading stats-heading"><div><div class="section-kicker">STATISTIKA</div><h2>Sizning natijalaringiz</h2></div><span class="section-meta">02 / ANALITIKA</span></div>
           <div class="stats-grid">
-            <div class="stat-card">
-              <div class="stat-ico blue">🎯</div>
-              <div>
-                <div class="stat-val" id="stat-games">0</div>
-                <div class="stat-lbl">Yakunlangan o‘yinlar</div>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-ico green">📈</div>
-              <div>
-                <div class="stat-val" id="stat-avg">0%</div>
-                <div class="stat-lbl">O‘rtacha o‘zlashtirish</div>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-ico gold">📝</div>
-              <div>
-                <div class="stat-val" id="stat-quizzes">0</div>
-                <div class="stat-lbl">Saqlangan viktorinalar</div>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-ico purple">📽️</div>
-              <div>
-                <div class="stat-val" id="stat-slides">0</div>
-                <div class="stat-lbl">Saqlangan taqdimotlar</div>
-              </div>
-            </div>
+            <div class="stat-card"><div class="stat-ico blue">◈</div><div><div class="stat-val" id="stat-games">0</div><div class="stat-lbl">Yakunlangan o‘yinlar</div></div><span class="stat-deco">01</span></div>
+            <div class="stat-card"><div class="stat-ico green">↗</div><div><div class="stat-val" id="stat-avg">0%</div><div class="stat-lbl">O‘rtacha o‘zlashtirish</div></div><span class="stat-deco">02</span></div>
+            <div class="stat-card"><div class="stat-ico gold">✳</div><div><div class="stat-val" id="stat-quizzes">0</div><div class="stat-lbl">Saqlangan viktorinalar</div></div><span class="stat-deco">03</span></div>
+            <div class="stat-card"><div class="stat-ico purple">▧</div><div><div class="stat-val" id="stat-slides">0</div><div class="stat-lbl">Saqlangan taqdimotlar</div></div><span class="stat-deco">04</span></div>
           </div>
-
-          <div class="two-col">
-            <div class="panel">
-              <div class="panel-head">
-                <h3>📊 So‘nggi natijalar</h3>
-                <button class="link-btn" data-jump="results">Barchasi →</button>
-              </div>
-              <div class="list-stack" id="dash-recent-results"></div>
-            </div>
-            <div class="panel">
-              <div class="panel-head">
-                <h3>📚 Kutubxonadagi materiallar</h3>
-                <button class="link-btn" data-jump="library">Kutubxona →</button>
-              </div>
-              <div class="list-stack" id="dash-recent-library"></div>
-            </div>
+          <div class="two-col dashboard-bottom">
+            <div class="panel"><div class="panel-head"><h3>So‘nggi natijalar <span class="panel-spark">↗</span></h3><button class="link-btn" data-jump="results">Barchasi →</button></div><div class="list-stack" id="dash-recent-results"></div></div>
+            <div class="panel"><div class="panel-head"><h3>Materiallar kutubxonasi <span class="panel-spark">✳</span></h3><button class="link-btn" data-jump="library">Kutubxona →</button></div><div class="list-stack" id="dash-recent-library"></div></div>
           </div>
         </section>
 
         <!-- 2. JONLI O'YIN ARENASI -->
         <section class="tab-section" id="sec-live">
+<div class="section-hero section-hero--live"><div class="section-hero-copy"><span class="section-hero-kicker">01 / LIVE ARENA</span><h2>O‘yin maydoni</h2><p>Jamoalarni birlashtiring, rejimni tanlang va bellashuvni boshqaring.</p></div><span class="section-hero-symbol" aria-hidden="true">⚡</span></div>
           <div class="panel">
             <div class="live-toolbar">
               <div class="mode-pills" id="live-mode-pills">
@@ -134,6 +113,7 @@
                 <button class="mode-pill" data-mode="bomb">💣 Zanjirli Bomba</button>
                 <button class="mode-pill" data-mode="kahoot">⚡ Tezkor Kahoot</button>
                 <button class="mode-pill" data-mode="classic_test">📋 Klassik Test</button>
+                <button class="mode-pill" type="button" id="btn-manual-toggle" aria-expanded="false" aria-controls="sec-manual">📝 Oddiy viktorina</button>
               </div>
               <div class="btn-row">
                 <button class="btn btn-outline btn-sm" id="btn-edit-teams">👥 Jamoalar</button>
@@ -144,6 +124,27 @@
             </div>
           </div>
 
+<div class="panel" id="sec-manual" hidden>
+ <div class="section-hero section-hero--ai"><div class="section-hero-copy"><span class="section-hero-kicker">SAVOL YARATISH / FAYLDAN YUKLASH</span><h2>Oddiy viktorina yarating</h2><p>Savollarni yuklang yoki qo‘lda yozing. Savollar bittadan, 4 ta javob bilan ko‘rsatiladi. AI kerak emas.</p></div><span class="section-hero-symbol" aria-hidden="true">✍</span></div>
+ <div class="manual-panel manual-file-panel"><h3>📄 Savollar faylini yuklash</h3><p>JSON, CSV yoki TXT faylda savollar va to‘g‘ri javoblar bo‘lsa, o‘yinga avtomatik joylanadi. Oddiy konspektdan yangi savollarni AI ishlatmasdan ishonchli tuzib bo‘lmaydi.</p><input type="file" id="manual-source-file" accept=".json,.csv,.txt" /><button type="button" id="manual-demo" class="manual-primary" style="margin-top:12px">🧪 20 ta namunaviy savolni yuklash</button><p class="manual-note">CSV: savol,A,B,C,D,javob (javob A/B/C/D). TXT: har qatorda savol | A | B | C | D | A. UTF-8 kodlashidan foydalaning.</p></div><div class="manual-grid">
+  <div class="manual-panel"><h3>O‘yin sozlamalari</h3>
+   <label for="manual-topic">O‘yin nomi / mavzu</label><input id="manual-topic" maxlength="120" placeholder="Masalan: Iqtisodiyot asoslari" />
+   <input type="hidden" id="manual-mode" value="classic_test" />
+   <input type="hidden" id="manual-category" value="Umumiy" />
+   <label for="manual-q">Savol matni</label><textarea id="manual-q" rows="3" placeholder="Savolni kiriting..."></textarea>
+   <div class="manual-options"><label>A javob<input id="manual-a" placeholder="A variant" /></label><label>B javob<input id="manual-b" placeholder="B variant" /></label><label>C javob<input id="manual-c" placeholder="C variant" /></label><label>D javob<input id="manual-d" placeholder="D variant" /></label></div>
+   <label for="manual-answer">To‘g‘ri javob</label><select id="manual-answer"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select>
+   <input type="hidden" id="manual-points" value="100" />
+   <label for="manual-explanation">Izoh (ixtiyoriy)</label><textarea id="manual-explanation" rows="2" placeholder="Nega shu javob to‘g‘ri?"></textarea>
+   <button class="manual-primary" id="manual-add" type="button">+ Savolni qo‘shish</button>
+   <div class="manual-message" id="manual-msg" role="status"></div>
+  </div>
+  <div class="manual-panel"><div class="manual-head"><h3>Savollar ro‘yxati</h3><span id="manual-count">0 ta savol</span></div><div id="manual-list" class="manual-list">Hozircha savol qo‘shilmadi.</div>
+   <div class="manual-actions"><button id="manual-live" type="button" class="manual-primary">🎮 Oddiy jonli testni boshlash</button><button id="manual-solo" type="button">🧠 O‘zim yechaman</button><button id="manual-save" type="button">💾 Kutubxonaga saqlash</button><button id="manual-export" type="button">⬇ JSON yuklab olish</button><label class="manual-import">⬆ JSON yuklash<input id="manual-import" type="file" accept=".json,application/json" hidden /></label><button id="manual-clear" type="button">Tozalash</button></div>
+   <p class="manual-note">Savollar brauzeringizda vaqtincha saqlanadi. Kutubxonaga saqlash uchun tizimga kiring. JSON faylga eksport qilish orqali zaxira nusxa oling.</p>
+  </div>
+ </div>
+</div>
           <div class="live-meta-bar">
             <div>Mavzu: <b id="live-topic-label">Umumiy Bilimlar</b></div>
             <div>Faol xona: <b id="live-room-code">#6578</b></div>
@@ -155,6 +156,7 @@
 
         <!-- 3. MUSTAQIL O'YIN -->
         <section class="tab-section" id="sec-solo">
+<div class="section-hero section-hero--solo"><div class="section-hero-copy"><span class="section-hero-kicker">02 / SOLO CHALLENGE</span><h2>Bilimingizni sinang</h2><p>O‘zingizga mos mavzu va darajani tanlang. Har savolda bir qadam oldinga.</p></div><span class="section-hero-symbol" aria-hidden="true">◎</span></div>
           <div class="panel" id="solo-setup">
             <div class="panel-head">
               <h3>🧠 Mustaqil mashq va o‘zini-o‘zi sinash</h3>
@@ -218,7 +220,11 @@
         </section>
 
         <!-- 4. AI QUIZ STUDIO -->
-        <section class="tab-section" id="sec-ai-quiz">
+        
+
+
+<section class="tab-section" id="sec-ai-quiz">
+<div class="section-hero section-hero--ai"><div class="section-hero-copy"><span class="section-hero-kicker">03 / AI QUIZ LAB</span><h2>Savol yaratish studiyasi</h2><p>Mavzu, fayl yoki matndan viktorina yarating va darhol o‘yinga o‘tkazing.</p></div><span class="section-hero-symbol" aria-hidden="true">✳</span></div>
           <div class="panel">
             <div class="panel-head">
               <h3>✨ AI Viktorina va Test Generator</h3>
@@ -278,7 +284,7 @@
               <div class="btn-row">
                 <button class="btn btn-outline btn-sm" id="btn-save-quiz-lib">💾 Kutubxonaga saqlash</button>
                 <button class="btn btn-gold btn-sm" id="btn-launch-quiz-live">🎮 Jonli arenaga uzatish</button>
-                <button class="btn btn-primary btn-sm" id="btn-launch-quiz-solo">🧠 Mustaqil o‘ynash</button>
+                <button class="btn btn-primary btn-sm" id="btn-launch-quiz-solo">🧠 O‘zim yechaman</button>
               </div>
             </div>
             <div class="list-stack" id="quiz-preview-list"></div>
@@ -287,6 +293,7 @@
 
         <!-- 5. AI TAQDIMOTLAR STUDIYASI -->
         <section class="tab-section" id="sec-slides">
+<div class="section-hero section-hero--slides"><div class="section-hero-copy"><span class="section-hero-kicker">04 / PRESENTATION LAB</span><h2>Taqdimotlar studiyasi</h2><p>G‘oyalarni slaydlarga aylantiring. Shablon tanlang va natijani eksport qiling.</p></div><span class="section-hero-symbol" aria-hidden="true">▧</span></div>
           <div class="panel">
             <div class="panel-head">
               <h3>📽️ AI Akademik Infografika Slaydlar Studiyasi</h3>
@@ -396,6 +403,7 @@
 
         <!-- 6. KUTUBXONA -->
         <section class="tab-section" id="sec-library">
+<div class="section-hero section-hero--library"><div class="section-hero-copy"><span class="section-hero-kicker">05 / LIBRARY</span><h2>Sizning kutubxonangiz</h2><p>Savollar, viktorinalar va taqdimotlar — hammasi bir joyda.</p></div><span class="section-hero-symbol" aria-hidden="true">▤</span></div>
           <div class="panel">
             <div class="panel-head">
               <h3>📚 Savollar va Taqdimotlar Kutubxonasi</h3>
@@ -414,6 +422,7 @@
 
         <!-- 7. NATIJALAR -->
         <section class="tab-section" id="sec-results">
+<div class="section-hero section-hero--results"><div class="section-hero-copy"><span class="section-hero-kicker">06 / INSIGHTS</span><h2>Natijalar va tahlil</h2><p>O‘yin natijalarini ko‘ring va o‘sishingizni kuzating.</p></div><span class="section-hero-symbol" aria-hidden="true">↗</span></div>
           <div class="panel">
             <div class="panel-head"><h3>📊 O‘yinlar va Testlar Statistikasi</h3></div>
             <div class="list-stack" id="results-list"></div>
@@ -422,6 +431,7 @@
 
         <!-- 8. SOZLAMALAR -->
         <section class="tab-section" id="sec-settings">
+<div class="section-hero section-hero--settings"><div class="section-hero-copy"><span class="section-hero-kicker">07 / SETTINGS</span><h2>Shaxsiy sozlamalar</h2><p>Platformani o‘zingizga moslang.</p></div><span class="section-hero-symbol" aria-hidden="true">⚙</span></div>
           <div class="panel">
             <div class="panel-head"><h3>⚙️ Platforma va AI Sozlamalari</h3></div>
             <div class="form-grid">
@@ -554,6 +564,6 @@
     </div>
   </div>
 
-  <script src="/assets/app.js?v=14"></script>
+  <script src="/assets/app.js?v=simple6"></script>
 </body>
 </html>

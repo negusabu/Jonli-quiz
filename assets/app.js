@@ -29,6 +29,11 @@ const APP = {
     total: 0,
     answered: 0,
     mistakes: [],
+    speedPoints: 0,
+    timeLimit: 20,
+    timeLeft: 20,
+    timerId: null,
+    questionAnswered: false,
   },
 };
 
@@ -557,7 +562,7 @@ async function startSoloGame(customData = null) {
   const count = Number($("solo-count").value || 10);
   const difficulty = customData?.difficulty || $("solo-difficulty").value;
 
-  showAlert("solo-alert", "⏳ AI mustaqil o‘yin savollarini tayyorlamoqda...", "info");
+  showAlert("solo-alert", customData?.payload ? "Savollar yuklanmoqda..." : "⏳ AI mustaqil o‘yin savollarini tayyorlamoqda...", "info");
   $("btn-start-solo").disabled = true;
 
   try {
@@ -595,6 +600,11 @@ async function startSoloGame(customData = null) {
       total: 0,
       answered: 0,
       mistakes: [],
+      speedPoints: 0,
+      timeLimit: Number($("v9-solo-time")?.value || 20),
+      timeLeft: 0,
+      timerId: null,
+      questionAnswered: false,
     };
 
     if (format === "jeopardy") {
@@ -622,6 +632,9 @@ async function startSoloGame(customData = null) {
 
 function renderSoloStep() {
   const s = APP.solo;
+  clearInterval(s.timerId);
+  s.timerId = null;
+  s.questionAnswered = false;
   $("solo-live-score").textContent = s.score;
   const box = $("solo-question-box");
 
@@ -662,6 +675,7 @@ function renderSoloStep() {
   $("solo-progress").textContent = `Savol ${s.idx + 1} / ${s.questions.length}`;
   const opts = q.options || [];
   box.innerHTML = `
+    <div id="v9-timer" class="v9-timer" role="timer" aria-live="off"></div>
     <h3 style="margin-bottom:14px">${s.idx + 1}. ${esc(q.q)}</h3>
     <div id="solo-opts-wrap">
       ${opts
@@ -674,10 +688,34 @@ function renderSoloStep() {
         .join("")}
     </div>
     <div id="solo-feedback" style="margin-top:14px"></div>`;
+  startV9SoloTimer();
+}
+
+function startV9SoloTimer() {
+  const s = APP.solo;
+  if (s.format === "jeopardy") return;
+  s.timeLeft = s.timeLimit;
+  const paint = () => {
+    const node = $("v9-timer");
+    if (node) {
+      node.textContent = `⏱ ${s.timeLeft} soniya qoldi`;
+      node.classList.toggle("urgent", s.timeLeft <= 5);
+    }
+  };
+  paint();
+  s.timerId = setInterval(() => {
+    if (s.questionAnswered || !s.active) { clearInterval(s.timerId); return; }
+    s.timeLeft = Math.max(0, s.timeLeft - 1);
+    paint();
+    if (s.timeLeft === 0) submitSoloOption(-1);
+  }, 1000);
 }
 
 function submitSoloOption(optIdx) {
   const s = APP.solo;
+  if (s.questionAnswered) return;
+  s.questionAnswered = true;
+  clearInterval(s.timerId);
   const q = s.questions[s.idx];
   const btns = document.querySelectorAll("#solo-opts-wrap .opt-btn");
   btns.forEach((b) => (b.disabled = true));
@@ -693,10 +731,11 @@ function submitSoloOption(optIdx) {
 
   if (isRight) {
     s.score += 1;
+    s.speedPoints += 100 + Math.round(100 * s.timeLeft / Math.max(1, s.timeLimit));
   } else {
     s.mistakes.push({
       q: q.q,
-      your: (q.options || [])[optIdx] || "—",
+      your: optIdx === -1 ? "Vaqt tugadi" : ((q.options || [])[optIdx] || "—"),
       correct: (q.options || [])[correctIdx] || String(q.answer),
       explanation: q.explanation || "",
     });
@@ -706,7 +745,7 @@ function submitSoloOption(optIdx) {
   const isLast = s.idx + 1 >= s.questions.length;
   $("solo-feedback").innerHTML = `
     <div class="alert ${isRight ? "success" : "error"}">
-      ${isRight ? "✔ To‘g‘ri javob!" : `✕ Noto‘g‘ri. To‘g‘ri javob: ${esc((q.options || [])[correctIdx] || q.answer)}`}
+      ${isRight ? `✔ To‘g‘ri javob! +${100 + Math.round(100 * s.timeLeft / Math.max(1, s.timeLimit))} ball` : optIdx === -1 ? `⏱ Vaqt tugadi. To‘g‘ri javob: ${esc((q.options || [])[correctIdx] || q.answer)}` : `✕ Noto‘g‘ri. To‘g‘ri javob: ${esc((q.options || [])[correctIdx] || q.answer)}`}
       ${q.explanation ? ` — ${esc(q.explanation)}` : ""}
     </div>
     <button class="btn btn-primary" style="margin-top:10px" onclick="nextSoloQuestion()">
@@ -760,13 +799,15 @@ function answerSoloJeopardy(cIdx, qIdx, optIdx) {
 
 function finishSoloGame() {
   const s = APP.solo;
+  clearInterval(s.timerId);
+  s.active = false;
   $("solo-arena").classList.add("hidden");
   $("solo-summary").classList.remove("hidden");
 
   const pct = s.total ? Math.round((s.score / s.total) * 100) : 0;
   $("solo-final-pct").textContent = `${pct}%`;
   $("solo-final-title").textContent = `${s.topic} — Yakuniy natija`;
-  $("solo-final-stats").textContent = `${s.total} ta savoldan ${s.score} tasi to‘g‘ri topildi.`;
+  $("solo-final-stats").textContent = `${s.total} ta savoldan ${s.score} tasi to‘g‘ri topildi.${s.format !== "jeopardy" ? ` Tezlik balli: ${s.speedPoints}.` : ""}`;
 
   const mBox = $("solo-mistakes-list");
   if (!s.mistakes.length) {
@@ -1738,3 +1779,89 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
     if (document.visibilityState === "visible") sendEvent("ping");
   }, 45000);
 })();
+
+/* MANUAL QUIZ CREATOR — no AI requests */
+(function(){
+ const KEY='jeo_manual_draft_v1';let questions=[];
+ const el=id=>document.getElementById(id);
+ const notice=(s,error=false)=>{el('manual-msg').textContent=s;el('manual-msg').className='manual-message'+(error?' error':'');};
+ function persist(){try{localStorage.setItem(KEY,JSON.stringify({topic:el('manual-topic').value,mode:el('manual-mode').value,questions}));}catch(e){} }
+ function balancedAnswers(source){
+  // Every four questions contain one correct A, B, C and D, in a shuffled order.
+  // This guarantees balanced answers and prevents three identical letters in a row.
+  const targets=[];
+  const letters=[0,1,2,3];
+  while(targets.length<source.length){
+    const group=letters.slice();
+    for(let i=group.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[group[i],group[j]]=[group[j],group[i]];}
+    // A group boundary can form a run of 3; reshuffle the group if needed.
+    if(targets.length>=2 && targets.at(-1)===targets.at(-2) && group[0]===targets.at(-1)){
+      const swap=group.findIndex(v=>v!==targets.at(-1));
+      [group[0],group[swap]]=[group[swap],group[0]];
+    }
+    targets.push(...group);
+  }
+  return source.map((q,i)=>{
+    const answer=Number(q.answer);
+    const target=targets[i];
+    const options=q.options.slice();
+    if(!Number.isInteger(answer)||answer<0||answer>=options.length||options.length!==4)return {...q};
+    [options[answer],options[target]]=[options[target],options[answer]];
+    return {...q,options,answer:target};
+  });
+}
+ function render(){el('manual-count').textContent=questions.length+' ta savol';el('manual-list').innerHTML=questions.length?questions.map((q,i)=>'<div class="manual-item"><div><strong>'+(i+1)+'. '+esc(q.q)+'</strong><small>'+esc(q.category||'')+' · 4 ta variant'+'</small></div><button type="button" data-manual-delete="'+i+'">O‘chirish</button></div>').join(''):'Hozircha savol qo‘shilmadi.';persist();}
+ function payload(){if(!questions.length){notice('Avval kamida bitta savol qo‘shing.',true);return null;}const mode=el('manual-mode').value;const topic=el('manual-topic').value.trim()||'Qo‘lda yaratilgan o‘yin';const mixed=balancedAnswers(questions);if(mode==='jeopardy'){const cats=[];for(const q of mixed){let c=cats.find(x=>x.title===(q.category||'Umumiy'));if(!c){c={title:q.category||'Umumiy',questions:[]};cats.push(c);}c.questions.push({q:q.q,options:q.options,answer:q.options[q.answer],explanation:q.explanation,points:q.points,used:false});}return {mode,topic,data:{categories:cats}};}return {mode,topic,data:{questions:mixed.map(q=>({q:q.q,options:q.options,answer:q.answer,explanation:q.explanation}))}};}
+ document.addEventListener('DOMContentLoaded',()=>{
+  try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');questions=Array.isArray(d.questions)?d.questions:[];el('manual-topic').value=d.topic||'';el('manual-mode').value='classic_test';}catch(e){}render();
+  const toggle=el('btn-manual-toggle');
+  toggle.addEventListener('click',()=>{const panel=el('sec-manual');panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)panel.scrollIntoView({behavior:'smooth',block:'nearest'});});
+  el('manual-source-file').addEventListener('change',async e=>{
+    const f=e.target.files[0];if(!f)return;
+    try{
+      if(f.size>1024*1024)throw Error('Fayl 1 MB dan katta.');
+      const txt=(await f.text()).replace(/^\uFEFF/,'');const ext=f.name.split('.').pop().toLowerCase();let rows=[];
+      if(ext==='json'){
+        const d=JSON.parse(txt);const data=d.data||d;
+        if(Array.isArray(data.questions))rows=data.questions.map(q=>({...q,category:q.category||'Umumiy'}));
+        else if(Array.isArray(data.categories))rows=data.categories.flatMap(c=>(c.questions||[]).map(q=>({...q,category:c.title||'Umumiy'})));
+        else if(Array.isArray(data))rows=data;
+        if(d.topic)el('manual-topic').value=String(d.topic).slice(0,120);
+      }else if(ext==='csv'||ext==='txt'){
+        const lines=txt.split(/\r?\n/).filter(x=>x.trim());
+        const splitCSV=line=>{let out=[],cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(quoted&&line[i+1]==='"'){cur+='"';i++;}else quoted=!quoted;}else if(ch===','&&!quoted){out.push(cur.trim());cur='';}else cur+=ch;}out.push(cur.trim());return out;};
+        rows=lines.map(line=>{const parts=ext==='csv'?splitCSV(line):line.split('|').map(x=>x.trim());if(parts.length<6)throw Error('Har qatorda savol, 4 variant va to‘g‘ri javob bo‘lishi kerak.');return {q:parts[0],options:parts.slice(1,5),answer:parts[5],category:'Umumiy',explanation:parts[6]||'',points:100};});
+        if(rows.length&&/^(savol|question)$/i.test(rows[0].q))rows.shift();
+      }else throw Error('Faqat JSON, CSV va TXT qo‘llab-quvvatlanadi.');
+      const normalized=rows.map(q=>{const opts=q.options||[q.A,q.B,q.C,q.D];let answer=q.answer;if(typeof answer==='string'){const v=answer.trim();answer=/^[A-D]$/i.test(v)?v.toUpperCase().charCodeAt(0)-65:opts.indexOf(v);}return {q:String(q.q||q.question||'').trim(),options:opts,answer,category:String(q.category||'Umumiy'),explanation:String(q.explanation||''),points:Number(q.points)||100};});
+      if(!normalized.length||normalized.length>100||normalized.some(q=>!q.q||!Array.isArray(q.options)||q.options.length!==4||q.options.some(v=>typeof v!=='string'||!v.trim())||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))throw Error('Savollar formati noto‘g‘ri yoki 100 tadan ko‘p.');
+      questions=normalized;el('manual-mode').value='classic_test';render();notice(normalized.length+' ta savol fayldan yuklandi. O‘yin turini tanlab boshlang.');
+    }catch(err){notice('Fayl xatosi: '+err.message,true);}finally{e.target.value='';}
+  });
+
+  el('manual-demo').addEventListener('click',()=>{
+    const demo={"topic":"Jeo Quiz — 20 ta namunaviy savol","questions":[{"q":"Talab qonuniga ko‘ra narx oshsa, boshqa sharoitlar o‘zgarmaganda talab miqdori qanday o‘zgaradi?","options":["Oshadi","Kamayadi","O‘zgarmaydi","Har doim nol bo‘ladi"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"Inflyatsiya nima?","options":["Narxlar umumiy darajasining oshishi","Ishsizlikning kamayishi","Eksportning ortishi","Soliqning bekor qilinishi"],"answer":0,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"YAIM nimani o‘lchaydi?","options":["Faqat davlat daromadini","Mamlakatda ma’lum davrda ishlab chiqarilgan yakuniy tovar va xizmatlar qiymatini","Faqat importni","Faqat bank depozitlarini"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"Muqobil xarajat deganda nima tushuniladi?","options":["Tanlangan variantning narxi","Voz kechilgan eng yaxshi alternativaning qiymati","Faqat transport xarajati","Doimiy xarajat"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"Monopoliya bozorining asosiy belgisi qaysi?","options":["Ko‘plab teng sotuvchilar","Yagona sotuvchi ustunligi","Narxlar doim nol","Barcha tovarlar bepul"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"15 × 8 nechaga teng?","options":["110","115","120","125"],"answer":2,"category":"Matematika","points":100,"explanation":""},{"q":"144 ning kvadrat ildizi nechaga teng?","options":["10","11","12","14"],"answer":2,"category":"Matematika","points":100,"explanation":""},{"q":"25% ning o‘nli ko‘rinishi qaysi?","options":["0.025","0.25","2.5","25"],"answer":1,"category":"Matematika","points":100,"explanation":""},{"q":"Uchburchak ichki burchaklari yig‘indisi nechaga teng?","options":["90°","180°","270°","360°"],"answer":1,"category":"Matematika","points":100,"explanation":""},{"q":"7 ning kvadrati nechaga teng?","options":["14","42","49","56"],"answer":2,"category":"Matematika","points":100,"explanation":""},{"q":"Amir Temur davlatining poytaxti qaysi shahar bo‘lgan?","options":["Buxoro","Samarqand","Toshkent","Xiva"],"answer":1,"category":"Tarix","points":100,"explanation":""},{"q":"Alisher Navoiy qaysi asrda yashagan?","options":["XIII","XIV","XV","XVII"],"answer":2,"category":"Tarix","points":100,"explanation":""},{"q":"O‘zbekiston mustaqilligi qaysi yilda e’lon qilingan?","options":["1989","1990","1991","1992"],"answer":2,"category":"Tarix","points":100,"explanation":""},{"q":"Mirzo Ulug‘bek qaysi fan bilan mashhur?","options":["Astronomiya","Biologiya","Kimyo","Geologiya"],"answer":0,"category":"Tarix","points":100,"explanation":""},{"q":"Buyuk Ipak yo‘li asosan nimaga xizmat qilgan?","options":["Faqat harbiy yurishlarga","Savdo va madaniy aloqalarga","Faqat sportga","Faqat dengiz sayohatiga"],"answer":1,"category":"Tarix","points":100,"explanation":""},{"q":"Quyosh sistemasidagi eng katta sayyora qaysi?","options":["Yer","Mars","Yupiter","Venera"],"answer":2,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"Bir bayt necha bitdan iborat?","options":["4","8","16","32"],"answer":1,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"Suvning kimyoviy formulasi qaysi?","options":["CO2","O2","H2O","NaCl"],"answer":2,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"HTML asosan nima uchun ishlatiladi?","options":["Veb-sahifa tuzilmasini yaratish","Rasmni chop etish","Elektr toki o‘lchash","Kompyuterni sovutish"],"answer":0,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"Yerning tabiiy yo‘ldoshi nima?","options":["Mars","Oy","Quyosh","Venera"],"answer":1,"category":"Umumiy bilim","points":100,"explanation":""}]};
+    questions=demo.questions.map(q=>({q:q.q,options:q.options,answer:q.answer,category:q.category||'Umumiy',explanation:q.explanation||'',points:100}));
+    el('manual-topic').value=demo.topic;el('manual-mode').value='classic_test';render();notice('20 ta namunaviy savol tayyor. Oddiy testni boshlashingiz mumkin.');
+  });
+  el('manual-topic').addEventListener('input',persist);el('manual-mode').addEventListener('change',persist);
+  el('manual-add').addEventListener('click',()=>{const q=el('manual-q').value.trim(),options=['manual-a','manual-b','manual-c','manual-d'].map(x=>el(x).value.trim());if(!q||options.some(x=>!x)){notice('Savol va barcha 4 javob variantini kiriting.',true);return;}if(questions.length>=100){notice('Bitta o‘yinda 100 tagacha savol mumkin.',true);return;}questions.push({q,options,answer:Number(el('manual-answer').value),explanation:el('manual-explanation').value.trim(),category:el('manual-category').value.trim()||'Umumiy',points:Math.max(10,Math.min(10000,Number(el('manual-points').value)||100))});['manual-q','manual-a','manual-b','manual-c','manual-d','manual-explanation'].forEach(x=>el(x).value='');render();notice('Savol qo‘shildi.');});
+  el('manual-list').addEventListener('click',e=>{const b=e.target.closest('[data-manual-delete]');if(!b)return;questions.splice(Number(b.dataset.manualDelete),1);render();});
+  el('manual-clear').addEventListener('click',()=>{if(confirm('Barcha qo‘lda yozilgan savollar o‘chirilsinmi?')){questions=[];render();notice('Ro‘yxat tozalandi.');}});
+  el('manual-live').addEventListener('click',async()=>{const p=payload();if(!p)return;try{const r=await liveAction({action:'load_quiz_data',room:APP.roomId,mode:p.mode,topic:p.topic,data:p.data});if(!r?.ok){notice(r?.error||'O‘yinni yuklab bo‘lmadi',true);return;}APP.roomState=r.state||APP.roomState;switchTab('live');}catch(e){notice('Server bilan aloqa xatosi: '+e.message,true);}});
+  el('manual-solo').addEventListener('click',()=>{const p=payload();if(!p)return;switchTab('solo');startSoloGame({topic:p.topic,format:p.mode==='jeopardy'||p.mode==='auction'?'jeopardy':'classic_test',difficulty:'orta',payload:p.data});});
+  el('manual-save').addEventListener('click',async()=>{const p=payload();if(!p)return;if(!APP.currentUser){notice('Kutubxonaga saqlash uchun tizimga kiring.',true);openAuthModal('login');return;}try{const r=await apiPost('/api/library/save',{item_type:'quiz',mode:p.mode,title:p.topic,topic:p.topic,difficulty:'orta',language:'uz',payload:p.data});notice(r.ok?'Viktorina kutubxonaga saqlandi!':r.error||'Saqlash xatosi',!r.ok);if(r.ok){APP.dashboard=r.dashboard||APP.dashboard;renderDashboard();}}catch(e){notice(e.message,true);}});
+  el('manual-export').addEventListener('click',()=>{const p=payload();if(!p)return;const blob=new Blob([JSON.stringify({format:'jeo-manual-v1',...p},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='jeo-quiz-manual.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  el('manual-import').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>1024*1024)throw Error('Fayl 1 MB dan katta');const d=JSON.parse(await f.text());if(!d.data||typeof d.data!=='object')throw Error('Noto‘g‘ri JSON formati');let imported=[];if(Array.isArray(d.data.questions))imported=d.data.questions.map(q=>({...q,category:'Umumiy'}));else if(Array.isArray(d.data.categories))imported=d.data.categories.flatMap(c=>(c.questions||[]).map(q=>({...q,category:c.title||'Umumiy',answer:typeof q.answer==='number'?q.answer:(q.options||[]).indexOf(q.answer)})));if(!imported.length||imported.length>100||imported.some(q=>typeof q.q!=='string'||!Array.isArray(q.options)||q.options.length!==4||!q.options.every(x=>typeof x==='string')||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))throw Error('Savollar formati mos emas');questions=imported;el('manual-topic').value=String(d.topic||'').slice(0,120);el('manual-mode').value='classic_test';render();notice('JSON fayldan savollar yuklandi.');}catch(err){notice('Import xatosi: '+err.message,true);}e.target.value='';});
+ });
+})();
+
+/* v9 — Solo taymer sozlamasi (AI va boshqa bo‘limlarga tegmaydi) */
+document.addEventListener("DOMContentLoaded", () => {
+  const setup = document.getElementById("solo-setup");
+  if (!setup || document.getElementById("v9-solo-time")) return;
+  const field = document.createElement("div");
+  field.className = "field v9-time-field";
+  field.innerHTML = '<label for="v9-solo-time">Har bir savol uchun vaqt</label><select id="v9-solo-time"><option value="10">10 soniya</option><option value="15">15 soniya</option><option value="20" selected>20 soniya</option><option value="30">30 soniya</option><option value="60">60 soniya</option></select><small>To‘g‘ri javob: 100–200 tezlik balli. Vaqt tugasa javob noto‘g‘ri hisoblanadi.</small>';
+  setup.appendChild(field);
+});

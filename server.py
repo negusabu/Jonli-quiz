@@ -1,4 +1,5 @@
 import monitoring
+import live_v10
 monitoring.init_db()
 import os
 import re
@@ -513,6 +514,10 @@ class QuizHandler(BaseHTTPRequestHandler):
                 self.send_response(404)
                 self.end_headers()
             return
+        if path == "/live.html":
+            with open(os.path.join(BASE_DIR, "live.html"), "rb") as f:
+                return self._send_bytes(f.read(), "text/html; charset=utf-8")
+
         room_id = (qs.get("room") or ["6578"])[0]
 
         if path in ("/", "/index.html"):
@@ -648,6 +653,27 @@ class QuizHandler(BaseHTTPRequestHandler):
             body = self._read_json_body()
         except Exception:
             return self._send_json({"ok": False, "error": "Noto'g'ri JSON"}, 400)
+
+        if path.startswith("/api/v10/"):
+            action = path.removeprefix("/api/v10/")
+            try:
+                if action == "create":
+                    data = live_v10.create(body.get("topic"), body.get("questions"), body.get("seconds", 20))
+                    return self._send_json({"ok": True, **data})
+                if action == "join":
+                    data = live_v10.join(body.get("code"), body.get("name"))
+                    return self._send_json({"ok": True, **data})
+                if action == "state":
+                    return self._send_json(live_v10.state(body.get("code"), body.get("token")))
+                if action == "answer":
+                    return self._send_json(live_v10.answer(body.get("code"), body.get("token"), body.get("choice")))
+                if action == "control":
+                    return self._send_json(live_v10.control(body.get("code"), body.get("token"), body.get("action")))
+                return self._send_json({"ok": False, "error": "Noma’lum v10 amali"}, 404)
+            except PermissionError as e:
+                return self._send_json({"ok": False, "error": str(e)}, 403)
+            except ValueError as e:
+                return self._send_json({"ok": False, "error": str(e)}, 400)
 
         room_id = str(body.get("room") or "6578")
 
