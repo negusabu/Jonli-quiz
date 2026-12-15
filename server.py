@@ -1,5 +1,6 @@
 import monitoring
 import live_v10
+import group_arena
 monitoring.init_db()
 import os
 import re
@@ -514,6 +515,9 @@ class QuizHandler(BaseHTTPRequestHandler):
                 self.send_response(404)
                 self.end_headers()
             return
+        if path == "/group.html":
+            with open(os.path.join(BASE_DIR, "group.html"), "rb") as f:
+                return self._send_bytes(f.read(), "text/html; charset=utf-8", extra_headers={"Cache-Control": "no-store"})
         if path == "/live.html":
             with open(os.path.join(BASE_DIR, "live.html"), "rb") as f:
                 return self._send_bytes(f.read(), "text/html; charset=utf-8")
@@ -649,6 +653,17 @@ class QuizHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw_b)
             return
+        if path.startswith("/api/group/"):
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 262144:
+                    return self._send_json({"ok": False, "error": "So‘rov hajmi noto‘g‘ri."}, 400)
+                data = group_arena.dispatch(path.removeprefix("/api/group/"), self._read_json_body())
+                return self._send_json({"ok": True, **data})
+            except PermissionError as e:
+                return self._send_json({"ok": False, "error": str(e)}, 403)
+            except (ValueError, TypeError, UnicodeError) as e:
+                return self._send_json({"ok": False, "error": str(e)}, 400)
         try:
             body = self._read_json_body()
         except Exception:
