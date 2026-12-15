@@ -850,7 +850,9 @@ async function saveSoloResult() {
 
 /* 4. AI QUIZ STUDIO */
 async function generateQuizStudio() {
-  const topic = $("quiz-topic").value.trim();
+  const quizFile = $("quiz-source-file")?.files?.[0];
+  const sourceText = $("quiz-source-text")?.value?.trim() || "";
+  const topic = $("quiz-topic").value.trim() || (quizFile ? quizFile.name.replace(/\.[^.]+$/, "") : sourceText ? "Manba asosida viktorina" : "");
   const mode = $("quiz-mode").value;
   const count = Number($("quiz-count").value || 10);
   const difficulty = $("quiz-difficulty").value;
@@ -860,7 +862,7 @@ async function generateQuizStudio() {
     showAlert("quiz-gen-alert", "Iltimos, viktorina mavzusini kiriting.", "error");
     return;
   }
-  showAlert("quiz-gen-alert", "⏳ AI savollar tuzmoqda (10–20 soniya)...", "info");
+  showAlert("quiz-gen-alert", "⏳ AI savollar tuzmoqda va tekshirmoqda...", "info");
   $("btn-gen-quiz").disabled = true;
 
   try {
@@ -896,6 +898,8 @@ async function generateQuizStudio() {
         : "💾 Kutubxonaga saqlash";
     }
     renderQuizPreview();
+  } catch (err) {
+    showAlert("quiz-gen-alert", "Server bilan bog‘lanishda xatolik. Qayta urinib ko‘ring.", "error");
   } finally {
     $("btn-gen-quiz").disabled = false;
   }
@@ -1047,7 +1051,12 @@ async function generateSlidesStudio() {
     showAlert("slide-gen-alert", "Taqdimot mavzusini kiriting yoki fayl/matn yuklang.", "error");
     return;
   }
-  showAlert("slide-gen-alert", "⏳ AI akademik infografika slaydlarini yaratmoqda...", "info");
+  const generation_mode = $("slide-generation-mode")?.value || "fast";
+  const started = performance.now();
+  const elapsed = () => Math.round((performance.now() - started) / 1000);
+  const tick = () => showAlert("slide-gen-alert", `⏳ ${generation_mode === "pro" ? "Pro" : "Turbo"}: slaydlar yaratilmoqda... ${elapsed()} soniya`, "info");
+  tick();
+  const timer = setInterval(tick, 1000);
   $("btn-gen-slides").disabled = true;
 
   try {
@@ -1058,6 +1067,8 @@ async function generateSlidesStudio() {
       language,
       audience,
       purpose,
+      generation_mode,
+      allow_skeleton: false,
       template_id: $("slide-template")?.value || "auto",
     });
     if (!res.ok) {
@@ -1087,18 +1098,21 @@ async function generateSlidesStudio() {
     } else if (res.source === "cache") {
       showAlert(
         "slide-gen-alert",
-        `⚡ ${APP.slidesDeck.length} ta slayd keshdan olindi (manba: cache)${tplLabel}.`,
+        `⚡ ${APP.slidesDeck.length} ta slayd keshdan olindi (${elapsed()} s)${tplLabel}.`,
         "success"
       );
     } else {
       showAlert(
         "slide-gen-alert",
-        `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${res.provider} • manba: ai)${tplLabel}`,
+        `✔ ${APP.slidesDeck.length} ta slayd tayyor! (${elapsed()} s • ${res.provider})${tplLabel}`,
         "success"
       );
     }
     renderSlideWorkspace();
+  } catch (err) {
+    showAlert("slide-gen-alert", `Ulanish xatosi: ${err.message || err}`, "error");
   } finally {
+    clearInterval(timer);
     $("btn-gen-slides").disabled = false;
   }
 }
@@ -1630,7 +1644,7 @@ function readFileAsBase64(file) {
   if (typeof origApiPost !== "function" || origApiPost._filePatched) return;
   window.apiPost = async function(url, body) {
     const payload = { ...(body || {}) };
-    if (url === "/api/generate_quiz") {
+    if (url === "/api/generate_quiz" && payload.target === "studio") {
       const fInp = document.getElementById("quiz-source-file");
       const tInp = document.getElementById("quiz-source-text");
       const file = fInp && fInp.files && fInp.files[0];

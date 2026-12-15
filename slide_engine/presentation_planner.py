@@ -119,6 +119,8 @@ def _render_visual_card(slide: dict, palette: list, idx: int) -> str:
 
 
 def _resolve_slide_image(slide: dict, topic: str, palette: list, idx: int) -> str:
+    if slide.get("visual_policy") == "local":
+        return _render_visual_card(slide, palette, idx)
     local_p = str(slide.get("image_path") or "").strip()
     if local_p and os.path.isfile(local_p):
         return local_p

@@ -319,8 +319,8 @@ def _extract_uploaded_text(filename: str, b64_data: str, raw_text: str = "") -> 
                     pdf_txt = "\n".join(p.extract_text() or "" for p in reader.pages)
                     extracted = (pdf_txt + "\n" + extracted).strip()
                 except Exception:
-                    txt_guess = re.findall(rb"[A-Za-z0-9\u0400-\u04FF\s.,;:!?()\-]{6,}", blob)
-                    extracted = (" ".join(x.decode("utf-8", errors="ignore") for x in txt_guess) + "\n" + extracted).strip()
+                    # Never pass raw PDF binary as study material.
+                    pass
             else:
                 extracted = (blob.decode("utf-8", errors="ignore") + "\n" + extracted).strip()
         except Exception:
@@ -789,14 +789,15 @@ class QuizHandler(BaseHTTPRequestHandler):
                 q_mode = body.get("mode", "classic_test")
                 q_diff = body.get("difficulty", "orta")
                 q_lang = body.get("language", "uz")
+                source_requested = bool(body.get("file_b64") or body.get("source_text"))
+                source_text = _extract_uploaded_text(body.get("file_name", ""), body.get("file_b64", ""), body.get("source_text", "")) if source_requested else ""
+                if source_requested and not source_text.strip():
+                    return self._send_json({"ok": False, "error": "Fayldan matn o'qilmadi. Matnli PDF, DOCX yoki TXT fayl yuklang."}, 400)
                 raw = _call_compat(
                     generate_quiz_content,
                     mode=q_mode,
-                    topic=(
-                        f"{clean_topic}\n\n"
-                        f"QUYIDAGI MANBA MATNI ASOSIDA SAVOLLAR TUZ (faqat shu matndagi faktlardan foydalan):\n"
-                        f"{_extract_uploaded_text(body.get('file_name', ''), body.get('file_b64', ''), body.get('source_text', ''))}"
-                    ) if (body.get("file_b64") or body.get("source_text")) else clean_topic,
+                    topic=clean_topic,
+                    source_text=source_text,
                     count=int(body.get("count", 10)),
                     difficulty=q_diff,
                     language=q_lang,
@@ -857,6 +858,8 @@ class QuizHandler(BaseHTTPRequestHandler):
                     body.get("file_b64", ""),
                     body.get("source_text", ""),
                 )
+                if body.get("file_b64") and not src_txt:
+                    return self._send_json({"ok": False, "error": "Fayldan matn ajratilmadi. Matnli PDF/DOCX yoki TXT yuklang."}, 400)
                 base_topic = (
                     raw_topic
                     or file_stem
@@ -874,10 +877,12 @@ class QuizHandler(BaseHTTPRequestHandler):
                 audience = body.get("audience", "talabalar")
                 purpose = body.get("purpose", "maruza")
                 req_tpl_id = (body.get("template_id") or "auto").strip()
-                skip_cache = bool(body.get("skip_cache", False))
-                allow_skeleton = bool(body.get("allow_skeleton", True))
+                from slide_turbo import normalize_mode
+                generation_mode = normalize_mode(body.get("generation_mode"))
+                skip_cache = bool(body.get("skip_cache", False)) or bool(src_txt)
+                allow_skeleton = bool(body.get("allow_skeleton", False))
 
-                cache_key = make_cache_key(base_topic, scount, lang, audience, purpose, src_txt)
+                cache_key = make_cache_key(base_topic, scount, lang, audience, purpose, src_txt, generation_mode=generation_mode)
                 if not skip_cache:
                     cached = get_cached_slides(cache_key)
                     if cached:
@@ -907,6 +912,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                     lang=lang,
                     audience=audience,
                     purpose=purpose,
+                    generation_mode=generation_mode,
                 )
 
                 err = ""
@@ -941,6 +947,8 @@ class QuizHandler(BaseHTTPRequestHandler):
                             502,
                         )
                     slides = build_smart_skeleton(base_topic, scount, lang)
+                    for slide in slides:
+                        slide["visual_policy"] = "local"
                     room = get_room(room_id)
                     room["slides_deck"] = slides
                     room["slides_topic"] = base_topic
@@ -957,7 +965,11 @@ class QuizHandler(BaseHTTPRequestHandler):
                         "template_name": tpl.get("name"),
                     })
 
-                set_cached_slides(cache_key, base_topic, slides, provider)
+                if not skip_cache:
+                    try:
+                        set_cached_slides(cache_key, base_topic, slides, provider)
+                    except OSError:
+                        pass
                 room = get_room(room_id)
                 room["slides_deck"] = slides
                 room["slides_topic"] = base_topic

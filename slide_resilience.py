@@ -40,9 +40,12 @@ def make_cache_key(
     audience: str,
     purpose: str,
     src_text: str = "",
+    generation_mode: str = "fast",
 ) -> str:
     raw = json.dumps(
         {
+            "engine": "v3.2",
+            "mode": generation_mode,
             "topic": " ".join((topic or "").lower().split()),
             "count": int(slide_count or 8),
             "lang": (language or "uz").lower(),

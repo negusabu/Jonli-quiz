@@ -121,7 +121,6 @@ def _normalize_gemini_setting(model: str) -> str:
     if (
         not low
         or low.startswith(("gemini-1.", "gemini-2.0", "gemini-pro", "gemini-flash", "gemini-exp"))
-        or "lite" in low
     ):
         return "gemini-2.5-flash"
     return m

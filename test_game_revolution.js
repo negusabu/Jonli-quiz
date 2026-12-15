@@ -1,0 +1,14 @@
+const test=require('node:test'), assert=require('node:assert/strict'), E=require('./assets/game_revolution.js');
+const make=(m)=>E.create(m,E.DEMO,['A','B','C','D'],20);
+const good=s=>{assert(E.answer(s,s.qs[s.idx].answer,20));assert(E.advance(s));};
+test('demo and valid imported format',()=>{assert.equal(E.normalize(E.DEMO).length,16);assert.equal(E.normalize({data:{questions:E.DEMO}}).length,16);assert.throws(()=>E.normalize([]));});
+test('dedupe, reject broken options, preserve text answers',()=>{const rows=E.DEMO.slice(0,4).map(q=>({...q,answer:q.options[q.answer]}));assert.equal(E.normalize([...rows,rows[0],{q:'bad',options:['a','a','b','c'],answer:0}]).length,4);});
+test('balanced answer locations preserve correct answer',()=>{for(let k=0;k<50;k++){const rows=E.balance(E.DEMO);assert.deepEqual([0,1,2,3].map(a=>rows.filter(q=>q.answer===a).length),[4,4,4,4]);rows.forEach((q,i)=>assert.equal(q.options[q.answer],E.DEMO[i].options[E.DEMO[i].answer]));}});
+test('mystery unlocks four clues then solves',()=>{const s=make('mystery');for(let i=0;i<4;i++)good(s);assert.equal(s.phase,'final');assert(E.solve(s,'Dilshod'));assert.equal(s.win,true);assert.deepEqual(E.winners(s),['A']);});
+test('mystery wrong conclusion fails',()=>{const s=make('mystery');for(let i=0;i<4;i++)good(s);E.solve(s,'Aziza');assert.equal(s.win,false);assert.deepEqual(E.winners(s),[]);});
+test('escape correct and incorrect codes',()=>{for(const ok of [true,false]){const s=make('escape');for(let i=0;i<4;i++)good(s);assert.equal(s.phase,'final');E.solve(s,ok?s.code:'xxxx');assert.equal(s.win,ok);}});
+test('territory captures correct tiles, rejects repeat and rotates',()=>{const s=make('territory');assert(E.selectTile(s,0));good(s);assert.equal(s.tiles[0],0);assert.equal(s.turn,1);assert.equal(E.selectTile(s,0),false);assert(E.selectTile(s,1));E.answer(s,-1,0);E.advance(s);assert.equal(s.tiles[1],-1);assert.equal(s.turn,2);});
+test('territory all tiles, tie detection',()=>{const s=make('territory');for(let i=0;i<16;i++){assert(E.selectTile(s,i));good(s);}assert.equal(s.phase,'done');assert.equal(E.winners(s).length,4);});
+test('battle damage, shield, no duplicate answer',()=>{const s=make('battle');assert(E.answer(s,s.qs[0].answer,20));assert.equal(s.teams[1].hp,70);assert.equal(E.answer(s,0,20),false);E.advance(s);good(s);good(s);assert(s.teams[0].shield);good(s);assert.equal(s.teams[0].hp,55);assert(!s.teams[0].shield);});
+test('battle defeat and winner',()=>{const s=make('battle');while(s.phase==='question'){if(s.turn===0)good(s);else {E.answer(s,-1,0);E.advance(s);}}assert.equal(s.phase,'done');assert.equal(s.teams[1].hp,0);assert.deepEqual(E.winners(s),['A']);});
+test('timeout never scores and can end exhausted quiz',()=>{const s=E.create('escape',E.DEMO.slice(0,4),['A']);while(s.phase==='question'){E.answer(s,s.qs[s.idx].answer,0);assert(!s.last.ok);E.advance(s);}assert.equal(s.phase,'done');assert.equal(s.teams[0].score,0);});
