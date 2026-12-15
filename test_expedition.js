@@ -1,0 +1,14 @@
+const test=require('node:test'),assert=require('node:assert/strict'),g=require('./assets/expedition.js');
+const fresh=()=>g.start(['A','B','C','D'],6,g.SAMPLE,30,()=>.5);
+const ready=(s,correct=true)=>{assert(g.begin(s));assert(g.answer(s,correct?s.qs[s.turn].answer:-1));};
+test('40 unique sample questions',()=>assert.equal(g.parse(g.SAMPLE).length,40));
+test('requires enough questions',()=>assert.throws(()=>g.start(['A','B','C','D'],10,g.SAMPLE.slice(0,8))));
+test('bad answer rejected',()=>assert.throws(()=>g.parse(g.SAMPLE.map((q,i)=>i? q:{...q,answer:5}))));
+test('correct answer and answer lock',()=>{let s=fresh();ready(s);assert.equal(s.energy,4);assert(!g.answer(s,0));assert.equal(s.teams[0].correct,1);});
+test('timeout awards one step',()=>{let s=fresh();ready(s,false);assert.equal(s.energy,1);assert.equal(s.teams[0].correct,0);});
+test('movement gated by turn and adjacency',()=>{let s=fresh();assert(!g.move(s,1,0));ready(s);assert(!g.move(s,2,0));assert(g.move(s,1,0));assert(g.move(s,1,1));assert(!g.move(s,2,1));assert.equal(s.energy,2);});
+test('loot collected once then deposited',()=>{let s=fresh();ready(s);g.move(s,0,1);g.move(s,0,2);g.move(s,1,2);assert.equal(s.teams[0].bag,1);assert(!s.loot.has('1,2'));g.boost(s);g.move(s,0,2);g.move(s,0,1);g.move(s,0,0);assert.equal(s.teams[0].bank,1);assert.equal(s.teams[0].bag,0);});
+test('turbo once per match',()=>{let s=fresh();ready(s);assert(g.boost(s));assert.equal(s.energy,7);assert(!g.boost(s));});
+test('energy exhausted',()=>{let s=fresh();ready(s,false);assert(g.move(s,1,0));assert(!g.move(s,0,0));});
+test('all 24 turns and 6 equal rounds',()=>{let s=fresh();for(let i=0;i<24;i++){assert.equal(g.team(s),s.teams[i%4]);ready(s);assert(g.end(s));}assert.equal(s.phase,'finished');assert(s.teams.every(t=>t.correct===6));assert(!g.begin(s));});
+test('ranking prioritizes deposited gold',()=>{let s=fresh();s.teams[1].bank=3;s.teams[0].bag=9;s.teams[0].correct=6;assert.equal(g.ranking(s)[0].name,'B');});

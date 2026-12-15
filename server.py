@@ -518,6 +518,9 @@ class QuizHandler(BaseHTTPRequestHandler):
         if path == "/group.html":
             with open(os.path.join(BASE_DIR, "group.html"), "rb") as f:
                 return self._send_bytes(f.read(), "text/html; charset=utf-8", extra_headers={"Cache-Control": "no-store"})
+        if path == "/expedition.html":
+            with open(os.path.join(BASE_DIR, "expedition.html"), "rb") as f:
+                return self._send_bytes(f.read(), "text/html; charset=utf-8")
         if path == "/live.html":
             with open(os.path.join(BASE_DIR, "live.html"), "rb") as f:
                 return self._send_bytes(f.read(), "text/html; charset=utf-8")
