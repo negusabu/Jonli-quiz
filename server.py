@@ -521,6 +521,9 @@ class QuizHandler(BaseHTTPRequestHandler):
         if path == "/expedition.html":
             with open(os.path.join(BASE_DIR, "expedition.html"), "rb") as f:
                 return self._send_bytes(f.read(), "text/html; charset=utf-8")
+        if path == "/classic-screen.html":
+            with open(os.path.join(BASE_DIR, "classic-screen.html"), "rb") as f:
+                return self._send_bytes(f.read(), "text/html; charset=utf-8")
         if path == "/live.html":
             with open(os.path.join(BASE_DIR, "live.html"), "rb") as f:
                 return self._send_bytes(f.read(), "text/html; charset=utf-8")
