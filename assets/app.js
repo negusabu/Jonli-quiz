@@ -264,7 +264,13 @@ async function bootstrap() {
     APP.dashboard = data.dashboard || {};
     APP.roomState = data.state || null;
 
-    applyTheme(APP.settings.theme || "light");
+    /* JEO WORLD THEME MIGRATION */
+    let worldTheme = "light";
+    try {
+      if (!localStorage.getItem("jeo_world_v5")) { localStorage.setItem("jeo_theme", "light"); localStorage.setItem("jeo_world_v5", "1"); }
+      worldTheme = localStorage.getItem("jeo_theme") || "light";
+    } catch (_) {}
+    applyTheme(worldTheme);
     updateUserProfileUI();
 
     $("topbar-room").textContent = `#${APP.roomId}`;
@@ -1492,6 +1498,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-theme-toggle").addEventListener("click", async () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     applyTheme(next);
+    try { localStorage.setItem("jeo_theme", next); } catch (_) {}
     await apiPost("/api/settings/save", { theme: next });
   });
 
