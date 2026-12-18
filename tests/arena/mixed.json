@@ -1,0 +1,5 @@
+[
+ {"cat":"Hisob","pts":100,"q":"4 + 3?","opts":["6","7","8","9"],"c":1,"exp":"4 + 3 = 7"},
+ {"cat":"Hisob","pts":200,"q":"7 juft sonmi?","opts":["Ha","Yo‘q"],"c":1},
+ {"cat":"Hisob","pts":300,"q":"5 ning kvadrati?","opts":[],"ans":"25"}
+]

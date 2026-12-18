@@ -16,7 +16,6 @@ const APP = {
   selectedTemplate: null,
   slidesTopic: "",
   slideIdx: 0,
-  livePicked: {},
   solo: {
     active: false,
     format: "classic_test",
@@ -104,6 +103,7 @@ function applyTheme(theme) {
 
 function switchTab(tab) {
   APP.activeTab = tab;
+  if(tab!=="live")clearInterval(clockHandle);
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tab);
   });
@@ -115,6 +115,14 @@ function switchTab(tab) {
 
   if (tab === "library") loadLibrary();
   if (tab === "results") loadResults();
+  // A fixed consent prompt covered the last board cell on classroom screens.
+  const consent=$("jeo-consent-bar");
+  if (consent) {
+    if (tab==="live") $("sec-live").prepend(consent);
+    else document.body.append(consent);
+    consent.style.position=tab==="live"?"static":"fixed";
+    consent.style.marginBottom=tab==="live"?"12px":"";
+  }
   if (tab === "live") renderLiveArena();
 }
 
@@ -262,7 +270,10 @@ async function bootstrap() {
     APP.settings = data.settings || {};
     APP.aiStatus = data.ai_status || {};
     APP.dashboard = data.dashboard || {};
-    APP.roomState = data.state || null;
+    if (!APP.roomState) {
+      APP.roomState=data.state||null;
+      if(data.server_time)serverOffset=data.server_time*1000-Date.now();
+    }
 
     /* JEO WORLD THEME MIGRATION */
     let worldTheme = "light";
@@ -300,9 +311,9 @@ async function bootstrap() {
     }
 
     populateSettingsForm();
-    await loadSlideTemplates();
-    renderDashboard();
     renderLiveArena();
+    renderDashboard();
+    loadSlideTemplates().catch(e=>console.warn("Templates",e));
     if (APP.slidesDeck.length) renderSlideWorkspace();
 
     if (!APP.currentUser) {
@@ -362,203 +373,173 @@ function renderDashboard() {
 }
 
 /* 2. JONLI O'YIN ARENASI */
+let liveBusy = false, clockHandle, serverOffset=0;
+function arenaClock(active){
+  clearInterval(clockHandle);
+  if(!active?.deadline||active.show_answer||APP.activeTab!=="live")return;
+  const node=document.createElement("span");
+  node.dataset.clock="";
+  const target=active.cat_idx==null?document.querySelector("#live-stage .badge-tag"):$("modal-points-badge");
+  if(!target)return;
+  target.append(node);
+  function tick(){
+    const left=Math.max(0,Math.ceil((active.deadline*1000-Date.now()-serverOffset)/1000));
+    node.textContent=" · ⏱ "+left+" s";
+    if(!left&&!liveBusy){
+      clearInterval(clockHandle);
+      liveAction({action:"timeout"});
+    }
+  }
+  clockHandle=setInterval(tick,200);
+  tick();
+}
 async function liveAction(payload) {
-  const res = await apiPost("/api/action", { room: APP.roomId, ...payload });
-  if (res.ok && res.state) {
-    APP.roomState = res.state;
-    renderLiveArena();
-  }
-  if (res.dashboard) {
-    APP.dashboard = res.dashboard;
-    renderDashboard();
-  }
-  return res;
+  if (liveBusy) return {ok:false,error:"Amal bajarilmoqda."};
+  liveBusy=true;
+  try {
+    const res=await apiPost("/api/action",{room:APP.roomId,revision:APP.roomState?.revision,...payload});
+    if (res.state) {
+      if(res.server_time)serverOffset=res.server_time*1000-Date.now();
+      APP.roomState=res.state;
+      APP.roomId=res.state.room_id;
+      renderLiveArena();
+    }
+    if (res.dashboard) {
+      APP.dashboard=res.dashboard;
+      renderDashboard();
+    }
+    if (!res.ok) alert(res.error || "Xona yangilanmadi.");
+    return res;
+  } catch (err) {
+    console.error("Arena",err);
+    const error="Xona bilan aloqa uzildi. Sahifani yangilang.";
+    alert(error);
+    return {ok:false,error};
+  } finally { liveBusy=false; }
+}
+
+function liveOptions(q, revealed, result) {
+  return (q.options||[]).map((option,i)=>{
+    const mark=!revealed?"":i===q.answer?" correct":i===result?.choice?" wrong":"";
+    return `<button type="button" class="opt-btn${mark}" data-choice="${i}" ${revealed?"disabled":""}>${String.fromCharCode(65+i)}) ${esc(option)}</button>`;
+  }).join("");
+}
+
+function liveAnswer(q,result) {
+  const text = q.options ? q.options[q.answer] : q.answer;
+  return (result?.expired?"Vaqt tugadi. ":"")+"To‘g‘ri javob: "+text+(q.explanation?" — "+q.explanation:"")+
+    (result?" · +"+result.points+" ball":"");
+}
+
+function creditButtons(teams, q) {
+  return teams.map((t,i)=>`<button type="button" class="btn btn-primary btn-sm" data-credit="${i}">+${q.points} ${esc(t.name)}</button>`).join("")+
+    '<button type="button" class="btn btn-outline btn-sm" data-credit="">0 ball</button>';
 }
 
 function renderLiveArena() {
-  const st = APP.roomState;
+  clearInterval(clockHandle);
+  const st=APP.roomState;
   if (!st) return;
-
-  $("live-topic-label").textContent = st.topic || "Umumiy Bilimlar";
-  $("live-room-code").textContent = `#${st.room_id}`;
-  $("topbar-room").textContent = `#${st.room_id}`;
-
-  document.querySelectorAll("#live-mode-pills .mode-pill").forEach((b) => {
-    b.classList.toggle("active", b.dataset.mode === st.mode);
-  });
-
-  const teams = st.teams || [];
-  $("live-teams-grid").innerHTML = teams
-    .map(
-      (t, i) => `
+  const {teams,active:a,mode,data}=st, played=st.played||{};
+  const stage=$("live-stage"), modal=$("live-modal");
+  const turn=Object.keys(played).length%teams.length;
+  $("live-topic-label").textContent=st.topic||"Umumiy Bilimlar";
+  $("live-room-code").textContent=$("topbar-room").textContent="#"+st.room_id;
+  document.querySelectorAll("#live-mode-pills [data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===mode));
+  $("live-teams-grid").innerHTML=teams.map((t,i)=>`
     <div class="team-box">
       <div class="team-name">${esc(t.name)}</div>
       <div class="team-score">${t.score}</div>
       <div class="team-ctrls">
-        <button onclick="liveAction({action:'update_score', team_idx:${i}, delta:-100})">-100</button>
-        <button onclick="liveAction({action:'update_score', team_idx:${i}, delta:100})">+100</button>
+        <button onclick="liveAction({action:'update_score',team_idx:${i},delta:-100})">-100</button>
+        <button onclick="liveAction({action:'update_score',team_idx:${i},delta:100})">+100</button>
       </div>
-    </div>`
-    )
-    .join("");
-
-  const stage = $("live-stage");
-  const mode = st.mode || "jeopardy";
-
-  if (mode === "jeopardy" || mode === "auction") {
-    const cats = (st.data && st.data.categories) || [];
-    if (!cats.length) {
-      stage.innerHTML = `<div class="stage-card">Savollar topilmadi. AI Quiz bo‘limidan yangi savollar yarating.</div>`;
-      return;
-    }
-    const cols = cats.length;
-    let html = `<div class="jeopardy-grid" style="grid-template-columns:repeat(${cols}, 1fr)">`;
-    cats.forEach((c) => {
-      html += `<div class="j-cat-head">${esc(c.title)}</div>`;
+    </div>`).join("");
+  modal.classList.add("hidden");
+  if(st.finished) {
+    const best=Math.max(...teams.map(t=>t.score));
+    const names=teams.filter(t=>t.score===best).map(t=>esc(t.name)).join(", ");
+    stage.innerHTML=`<div class="stage-card" data-finished><h2>O‘yin yakunlandi</h2>
+      <p>${names} · ${best} ball</p>
+      ${teams.map(t=>`<div>${esc(t.name)} · ${t.score} ball</div>`).join("")}
+      <button class="btn btn-primary" data-restart>Qayta boshlash</button></div>`;
+    return;
+  }
+  const board=mode==="jeopardy"||mode==="auction";
+  let q,key;
+  if (board) {
+    const cats=data.categories||[];
+    const rows=Math.max(0,...cats.map(c=>c.questions.length));
+    let html=`<div class="jeopardy-grid" style="grid-template-columns:repeat(${cats.length},1fr)">`;
+    for(const cat of cats) html+=`<div class="j-cat-head">${esc(cat.title)}</div>`;
+    for(let i=0;i<rows;i++) cats.forEach((c,j)=>{
+      const cell=c.questions[i];
+      html+=cell?`<button type="button" class="j-cell${cell.used?" used":""}" data-cat="${j}" data-row="${i}" ${cell.used?"disabled":""}>${esc(cell.points)}</button>`:'<div class="j-cell used">—</div>';
     });
-    const maxRows = Math.max(...cats.map((c) => (c.questions || []).length));
-    for (let r = 0; r < maxRows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const q = (cats[c].questions || [])[r];
-        if (!q) {
-          html += `<div class="j-cell used">—</div>`;
-        } else {
-          html += `<button class="j-cell ${q.used ? "used" : ""}" onclick="openJeopardyCell(${c}, ${r})">${q.points}</button>`;
-        }
-      }
-    }
-    html += `</div>`;
-    stage.innerHTML = html;
-
-    const act = st.active || {};
-    if (act.cat_idx !== null && act.q_idx !== null && cats[act.cat_idx]) {
-      const activeQ = (cats[act.cat_idx].questions || [])[act.q_idx];
-      if (activeQ) showLiveModal(activeQ, act.show_answer);
-    } else {
-      $("live-modal").classList.add("hidden");
-    }
+    stage.innerHTML=html+"</div>";
+    q=cats[a.cat_idx]?.questions[a.q_idx];
+    if(!q)return;
+    key=a.cat_idx+":"+a.q_idx;
   } else {
-    $("live-modal").classList.add("hidden");
-    const questions = (st.data && st.data.questions) || [];
-    if (!questions.length) {
-      stage.innerHTML = `<div class="stage-card">Ushbu rejim uchun hali savol tuzilmagan. <b>AI Quiz</b> bo‘limiga o‘tib mavzu kiriting.</div>`;
-      return;
-    }
-    const idx = Math.min(st.active?.q_index || 0, questions.length - 1);
-    const q = questions[idx];
-    const showAns = Boolean(st.active?.show_answer);
-    const ansText =
-      typeof q.answer === "number" && Array.isArray(q.options)
-        ? q.options[q.answer]
-        : q.answer;
-
-    stage.innerHTML = `
-      <div class="stage-card">
-        <div class="panel-head">
-          <span class="badge-tag">Savol ${idx + 1} / ${questions.length}</span>
-          <div class="btn-row">
-            <button class="btn btn-outline btn-sm" onclick="liveAction({action:'nav_index', index:${Math.max(0, idx - 1)}})">◀ Oldingi</button>
-            <button class="btn btn-outline btn-sm" onclick="liveAction({action:'nav_index', index:${Math.min(questions.length - 1, idx + 1)}})">Keyingi ▶</button>
-          </div>
-        </div>
-        <h2 style="margin-bottom:14px">${esc(q.q)}</h2>
-        ${
-          Array.isArray(q.options)
-            ? q.options
-                .map((opt, oi) => {
-                  const isRight = oi === q.answer || opt === q.answer;
-                  const picked = APP.livePicked[`q_${idx}`];
-                  let cls = "opt-btn";
-                  if (showAns || picked !== undefined) {
-                    if (isRight) cls += " correct";
-                    else if (picked === oi) cls += " wrong";
-                  }
-                  return `<button type="button" class="${cls}" onclick="pickLiveOption(${idx}, ${oi})">${String.fromCharCode(65 + oi)}) ${esc(opt)}</button>`;
-                })
-                .join("")
-            : ""
-        }
-        ${
-          showAns
-            ? `<div class="modal-answer-box">✔ To‘g‘ri javob: ${esc(ansText)} ${q.explanation ? `— ${esc(q.explanation)}` : ""}</div>`
-            : ""
-        }
-        <div class="form-actions">
-          <button class="btn btn-gold" onclick="liveAction({action:'show_answer', value:${!showAns}})">
-            ${showAns ? "🙈 Javobni yashirish" : "👁️ Javobni ko‘rsatish"}
-          </button>
-          <a class="btn btn-outline btn-sm" href="/api/export_test?room=${encodeURIComponent(APP.roomId)}" target="_blank">📥 Testni yuklab olish</a>
-        </div>
-      </div>`;
+    key=String(a.q_index);
+    q=data.questions?.[a.q_index];
+    if(!q){stage.textContent="Savollarni Oddiy viktorina orqali yuklang.";return;}
   }
-}
-
-
-function pickLiveOption(qIdx, optIdx) {
-  APP.livePicked[`q_${qIdx}`] = optIdx;
-  if (APP.roomState && APP.roomState.active) {
-    APP.roomState.active.show_answer = true;
+  const result=played[key], revealed=a.show_answer||!!result;
+  const team=teams[result?.team??turn];
+  const badge=team.name+" · "+q.points+" ball";
+  const options=liveOptions(q,revealed,result);
+  const credits=revealed&&!result?creditButtons(teams,q):"";
+  if(board) {
+    modal.classList.remove("hidden");
+    $("modal-points-badge").textContent=badge;
+    $("modal-q-text").textContent=q.q;
+    $("modal-options-grid").innerHTML=options;
+    $("modal-answer-box").classList.toggle("hidden",!revealed);
+    $("modal-answer-box").textContent=revealed?liveAnswer(q,result):"";
+    $("modal-award-teams").innerHTML=credits;
+    arenaClock(a);
+    $("btn-modal-reveal").textContent=revealed?"Davom etish ▶":"👁️ Javobni ko‘rsatish";
+    return;
   }
-  renderLiveArena();
-  liveAction({ action: "show_answer", value: true });
+  const i=a.q_index, total=data.questions.length;
+  const complete=Object.keys(played).length===total;
+  const next=complete||i===total-1;
+  stage.innerHTML=`<div class="stage-card">
+    <div class="panel-head">
+      <span class="badge-tag">Savol ${i+1} / ${total} · ${esc(badge)}</span>
+      <div class="btn-row">
+        <button class="btn btn-outline btn-sm" data-index="${i-1}" ${i?"":"disabled"}>◀ Oldingi</button>
+        <button class="btn btn-outline btn-sm" ${next?"data-finish":'data-index="'+(i+1)+'"'} ${next&&!result?"disabled":""}>${complete?"Yakunlash":"Keyingi ▶"}</button>
+      </div>
+    </div>
+    <h2 style="margin-bottom:14px">${esc(q.q)}</h2>${options}
+    ${revealed?`<div class="modal-answer-box">${esc(liveAnswer(q,result))}</div>`:""}
+    <div class="form-actions">
+      ${revealed?credits:'<button class="btn btn-gold" data-reveal>👁️ Javobni ko‘rsatish</button>'}
+      <a class="btn btn-outline btn-sm" href="/api/export_test?room=${encodeURIComponent(APP.roomId)}" target="_blank">📥 Testni yuklab olish</a>
+    </div></div>`;
+  arenaClock(a);
 }
 
-function pickModalOption(optIdx) {
-  const act = (APP.roomState && APP.roomState.active) || {};
-  APP.livePicked[`m_${act.cat_idx}_${act.q_idx}`] = optIdx;
-  if (APP.roomState && APP.roomState.active) {
-    APP.roomState.active.show_answer = true;
-  }
-  renderLiveArena();
-  liveAction({ action: "show_answer", value: true });
+function playControl(event) {
+  const b=event.target.closest("button");
+  if(!b||b.disabled)return;
+  const d=b.dataset;
+  if("choice" in d) return liveAction({action:"answer",choice:Number(d.choice)});
+  if("cat" in d) return liveAction({action:"select_jeopardy",cat_idx:Number(d.cat),q_idx:Number(d.row)});
+  if("index" in d) return liveAction({action:"nav_index",index:Number(d.index)});
+  if("credit" in d) return liveAction({action:"award",team_idx:d.credit===""?null:Number(d.credit)});
+  if("reveal" in d) return liveAction({action:"show_answer"});
+  if("finish" in d) return liveAction({action:"finish"});
+  if("restart" in d) return liveAction({action:"set_mode",mode:APP.roomState.mode});
 }
 
-function openJeopardyCell(catIdx, qIdx) {
-  liveAction({ action: "select_jeopardy", cat_idx: catIdx, q_idx: qIdx });
-}
-
-function showLiveModal(q, showAnswer) {
-  $("live-modal").classList.remove("hidden");
-  $("modal-points-badge").textContent = `${q.points || 100} ball`;
-  $("modal-q-text").textContent = q.q || "";
-  const opts = q.options || [];
-  const act = (APP.roomState && APP.roomState.active) || {};
-  const mKey = `m_${act.cat_idx}_${act.q_idx}`;
-  const mPicked = APP.livePicked[mKey];
-  const revealed = Boolean(showAnswer || mPicked !== undefined);
-  $("modal-options-grid").innerHTML = opts
-    .map((o, i) => {
-      const isRight = o === q.answer || i === q.answer;
-      let cls = "opt-btn";
-      if (revealed) {
-        if (isRight) cls += " correct";
-        else if (mPicked === i) cls += " wrong";
-      }
-      return `<button type="button" class="${cls}" onclick="pickModalOption(${i})">${String.fromCharCode(65 + i)}) ${esc(o)}</button>`;
-    })
-    .join("");
-
-  const ansBox = $("modal-answer-box");
-  if (showAnswer) {
-    ansBox.classList.remove("hidden");
-    ansBox.textContent = `✔ To‘g‘ri javob: ${q.answer}${q.explanation ? " — " + q.explanation : ""}`;
-  } else {
-    ansBox.classList.add("hidden");
-  }
-
-  const pts = Number(q.points || 100);
-  const teams = (APP.roomState && APP.roomState.teams) || [];
-  $("modal-award-teams").innerHTML = teams
-    .map(
-      (t, i) =>
-        `<button class="btn btn-primary btn-sm" onclick="awardAndClose(${i}, ${pts})">+${pts} ${esc(t.name)}</button>`
-    )
-    .join("");
-}
-
-async function awardAndClose(teamIdx, pts) {
-  await liveAction({ action: "update_score", team_idx: teamIdx, delta: pts });
-  await liveAction({ action: "close_modal" });
+function focusArena() {
+  $("sec-manual").hidden=true;
+  $("btn-manual-toggle").classList.remove("active");
+  $("btn-manual-toggle").setAttribute("aria-expanded","false");
+  $("live-teams-grid").scrollIntoView({block:"start"});
 }
 
 /* 3. MUSTAQIL O'YIN (SOLO MODE) */
@@ -1515,11 +1496,20 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  document.querySelectorAll("#live-mode-pills .mode-pill").forEach((b) =>
-    b.addEventListener("click", () => liveAction({ action: "set_mode", mode: b.dataset.mode }))
-  );
+  $("live-stage").addEventListener("click",playControl);
+  $("live-modal").addEventListener("click",playControl);
+  document.querySelectorAll("#live-mode-pills [data-mode]").forEach(b=>{
+    b.addEventListener("click",async()=>{
+      if (!$("sec-manual").hidden) {
+        $("live-mode-pills").dispatchEvent(new CustomEvent("arena-mode",{detail:b.dataset.mode}));
+        return;
+      }
+      await liveAction({action:"set_mode",mode:b.dataset.mode});
+    });
+  });
 
   $("btn-edit-teams").addEventListener("click", async () => {
+    if(!$("sec-manual").hidden){$("manual-teams").focus();return;}
     const cur = (APP.roomState?.teams || []).map((t) => t.name).join(", ");
     const inp = prompt("Jamoalar nomini vergul bilan kiriting:", cur);
     if (inp !== null) {
@@ -1539,13 +1529,15 @@ document.addEventListener("DOMContentLoaded", () => {
     alert(res.ok ? "✔ Havola Telegramga yuborildi!" : `Xatolik: ${res.error}`);
   });
 
-  $("btn-fullscreen").addEventListener("click", () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
-    else document.exitFullscreen?.();
+  $("btn-fullscreen").addEventListener("click", async () => {
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch{alert("To‘liq ekran uchun brauzerda F11 tugmasidan foydalaning.");}
   });
 
   $("btn-close-live-modal").addEventListener("click", () => liveAction({ action: "close_modal" }));
-  $("btn-modal-reveal").addEventListener("click", () => liveAction({ action: "show_answer", value: true }));
+  $("btn-modal-reveal").addEventListener("click", () => liveAction({action:APP.roomState.active.show_answer?"close_modal":"show_answer"}));
 
   // Solo
   $("btn-start-solo").addEventListener("click", () => startSoloGame());
@@ -1682,21 +1674,6 @@ function readFileAsBase64(file) {
 })();
 
 
-// === V5: ALOHIDA XONA, SHAXSIY PROFIL VA ZAXIRA AI GENERATOR ===
-(function initIsolatedRoomAndProfile() {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.get("room")) {
-    let myRoom = localStorage.getItem("jeo_my_room");
-    if (!myRoom || myRoom === "6578") {
-      myRoom = String(Math.floor(1000 + Math.random() * 9000));
-      localStorage.setItem("jeo_my_room", myRoom);
-    }
-    if (typeof APP !== "undefined") APP.roomId = myRoom;
-    url.searchParams.set("room", myRoom);
-    window.history.replaceState({}, "", url.toString());
-  }
-})();
-
 const _origRenderAll = window.renderAll;
 if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
   window.renderAll = function() {
@@ -1711,18 +1688,17 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
 (function syncRoomAndProfileV7() {
   function getRoom() {
     const url = new URL(window.location.href);
-    let r = (url.searchParams.get("room") || "").replace(/[^0-9A-Za-z]/g, "");
-    if (!r || (!INITIAL_HAS_ROOM_PARAM && r === "6578")) {
-      r = localStorage.getItem("jeo_my_room") || "";
-      if (!r || (!INITIAL_HAS_ROOM_PARAM && r === "6578")) {
-        r = String(Math.floor(1000 + Math.random() * 9000));
-        localStorage.setItem("jeo_my_room", r);
-      }
-      url.searchParams.set("room", r);
-      window.history.replaceState({}, "", url.toString());
-    } else {
-      localStorage.setItem("jeo_my_room", r);
+    const clean=value=>String(value||"").replace(/[^0-9A-Za-z]/g,"").slice(0,8);
+    let r=clean(url.searchParams.get("room"));
+    if(!r){
+      try{r=clean(localStorage.getItem("jeo_my_room"));}catch{}
+      if(!r||r==="6578")r=String(Math.floor(1000+Math.random()*9000));
     }
+    if(url.searchParams.get("room")!==r){
+      url.searchParams.set("room",r);
+      window.history.replaceState({},"",url);
+    }
+    try{localStorage.setItem("jeo_my_room",r);}catch{}
     return r;
   }
 
@@ -1807,73 +1783,121 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
  const el=id=>document.getElementById(id);
  const notice=(s,error=false)=>{el('manual-msg').textContent=s;el('manual-msg').className='manual-message'+(error?' error':'');};
  function persist(){try{localStorage.setItem(KEY,JSON.stringify({topic:el('manual-topic').value,mode:el('manual-mode').value,questions}));}catch(e){} }
- function balancedAnswers(source){
-  // Every four questions contain one correct A, B, C and D, in a shuffled order.
-  // This guarantees balanced answers and prevents three identical letters in a row.
-  const targets=[];
-  const letters=[0,1,2,3];
-  while(targets.length<source.length){
-    const group=letters.slice();
-    for(let i=group.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[group[i],group[j]]=[group[j],group[i]];}
-    // A group boundary can form a run of 3; reshuffle the group if needed.
-    if(targets.length>=2 && targets.at(-1)===targets.at(-2) && group[0]===targets.at(-1)){
-      const swap=group.findIndex(v=>v!==targets.at(-1));
-      [group[0],group[swap]]=[group[swap],group[0]];
-    }
-    targets.push(...group);
-  }
-  return source.map((q,i)=>{
-    const answer=Number(q.answer);
-    const target=targets[i];
-    const options=q.options.slice();
-    if(!Number.isInteger(answer)||answer<0||answer>=options.length||options.length!==4)return {...q};
-    [options[answer],options[target]]=[options[target],options[answer]];
-    return {...q,options,answer:target};
-  });
-}
- function render(){el('manual-count').textContent=questions.length+' ta savol';el('manual-list').innerHTML=questions.length?questions.map((q,i)=>'<div class="manual-item"><div><strong>'+(i+1)+'. '+esc(q.q)+'</strong><small>'+esc(q.category||'')+' · 4 ta variant'+'</small></div><button type="button" data-manual-delete="'+i+'">O‘chirish</button></div>').join(''):'Hozircha savol qo‘shilmadi.';persist();}
- function payload(){if(!questions.length){notice('Avval kamida bitta savol qo‘shing.',true);return null;}const mode=el('manual-mode').value;const topic=el('manual-topic').value.trim()||'Qo‘lda yaratilgan o‘yin';const mixed=balancedAnswers(questions);if(mode==='jeopardy'){const cats=[];for(const q of mixed){let c=cats.find(x=>x.title===(q.category||'Umumiy'));if(!c){c={title:q.category||'Umumiy',questions:[]};cats.push(c);}c.questions.push({q:q.q,options:q.options,answer:q.options[q.answer],explanation:q.explanation,points:q.points,used:false});}return {mode,topic,data:{categories:cats}};}return {mode,topic,data:{questions:mixed.map(q=>({q:q.q,options:q.options,answer:q.answer,explanation:q.explanation}))}};}
+ const toggle=el('btn-manual-toggle');
+ let reading=false;
+ function showEditor(mode,manual=false){
+   el('manual-mode').value=mode;
+   el('sec-manual').hidden=false;
+   toggle.setAttribute('aria-expanded','true');
+   toggle.classList.toggle('active',manual);
+   document.querySelectorAll('#live-mode-pills [data-mode]').forEach(b=>b.classList.toggle('active',!manual&&b.dataset.mode===mode));
+   const label=manual?toggle:document.querySelector('#live-mode-pills [data-mode="'+mode+'"]');
+   el('sec-manual').querySelector('h2').textContent=label?.textContent||"Oddiy viktorina";
+   el('manual-live').textContent=(label?.textContent||"Test")+" — Boshlash";
+   if(!el('manual-teams').value.trim())el('manual-teams').value=(APP.roomState?.teams||[]).map(t=>t.name).join(", ");
+ }
+ function render(){
+   el('manual-count').textContent=questions.length+' ta savol';
+   el('manual-list').innerHTML=questions.length?questions.map((q,i)=>{
+     const opts=q.options||[];
+     const answers=opts.length?opts.map((o,j)=>'<small'+(j===q.answer?' class="answer-key"':'')+'>'+String.fromCharCode(65+j)+') '+esc(o)+(j===q.answer?' ✓':'')+'</small>').join(""):'<small class="answer-key">Ochiq savol · '+esc(q.answer)+'</small>';
+     return '<div class="manual-item"><div><strong>'+(i+1)+'. '+esc(q.q)+'</strong><small>'+esc(q.category)+' · '+esc(q.points)+' ball</small>'+answers+'</div><button type="button" data-manual-delete="'+i+'">O‘chirish</button></div>';
+   }).join(''):'Hozircha savol qo‘shilmadi.';
+   persist();
+ }
+ function payload(){
+   if(reading){notice("Fayl o‘qilmoqda…");return null;}
+   if(!questions.length){notice('Avval savol qo‘shing yoki JSON fayl tanlang.',true);return null;}
+   const mode=el('manual-mode').value;
+   const topic=el('manual-topic').value.trim()||'Qo‘lda yaratilgan o‘yin';
+   if(mode==='jeopardy'||mode==='auction'){
+     const groups=new Map();
+     for(const q of questions){
+       if(!groups.has(q.category))groups.set(q.category,[]);
+       groups.get(q.category).push({...q,used:false});
+     }
+     return {mode,topic,data:{categories:Array.from(groups,([title,questions])=>({title,questions}))}};
+   }
+   return {mode,topic,data:{questions:questions.map(q=>({...q}))}};
+ }
+ async function readFile(event){
+   const input=event.currentTarget,file=input.files[0];
+   if(!file||reading)return;
+   const open=!el('sec-manual').hidden;
+   showEditor(open?el('manual-mode').value:APP.roomState?.mode||"jeopardy",open&&toggle.classList.contains('active'));
+   reading=true;
+   el('manual-live').disabled=true;
+   el('arena-upload').disabled=true;
+   notice("Fayl o‘qilmoqda…");
+   try{
+     if(file.size>1024*1024)throw Error("Fayl 1 MB dan katta.");
+     const parsed=ArenaImport.parse(await file.text(),file.name.split('.').pop().toLowerCase());
+     questions=parsed.questions;
+     el('manual-topic').value=parsed.topic||file.name.replace(/\.[^.]+$/,"").slice(0,120);
+     render();
+     el('manual-list').scrollTop=0;
+     notice(file.name+" · "+questions.length+" ta savol yuklandi. Jamoalarni tekshirib, Boshlash tugmasini bosing.");
+   }catch(err){
+     notice('Fayl yuklanmadi. '+err.message+(questions.length?' Oldingi ro‘yxat saqlandi.':''),true);
+   }finally{
+     input.value="";
+     reading=false;
+     el('manual-live').disabled=false;
+     el('arena-upload').disabled=false;
+     el('manual-msg').scrollIntoView({block:"start"});
+   }
+ }
  document.addEventListener('DOMContentLoaded',()=>{
-  try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');questions=Array.isArray(d.questions)?d.questions:[];el('manual-topic').value=d.topic||'';el('manual-mode').value='classic_test';}catch(e){}render();
-  const toggle=el('btn-manual-toggle');
-  toggle.addEventListener('click',()=>{const panel=el('sec-manual');panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)panel.scrollIntoView({behavior:'smooth',block:'nearest'});});
-  el('manual-source-file').addEventListener('change',async e=>{
-    const f=e.target.files[0];if(!f)return;
-    try{
-      if(f.size>1024*1024)throw Error('Fayl 1 MB dan katta.');
-      const txt=(await f.text()).replace(/^\uFEFF/,'');const ext=f.name.split('.').pop().toLowerCase();let rows=[];
-      if(ext==='json'){
-        const d=JSON.parse(txt);const data=d.data||d;
-        if(Array.isArray(data.questions))rows=data.questions.map(q=>({...q,category:q.category||'Umumiy'}));
-        else if(Array.isArray(data.categories))rows=data.categories.flatMap(c=>(c.questions||[]).map(q=>({...q,category:c.title||'Umumiy'})));
-        else if(Array.isArray(data))rows=data;
-        if(d.topic)el('manual-topic').value=String(d.topic).slice(0,120);
-      }else if(ext==='csv'||ext==='txt'){
-        const lines=txt.split(/\r?\n/).filter(x=>x.trim());
-        const splitCSV=line=>{let out=[],cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(quoted&&line[i+1]==='"'){cur+='"';i++;}else quoted=!quoted;}else if(ch===','&&!quoted){out.push(cur.trim());cur='';}else cur+=ch;}out.push(cur.trim());return out;};
-        rows=lines.map(line=>{const parts=ext==='csv'?splitCSV(line):line.split('|').map(x=>x.trim());if(parts.length<6)throw Error('Har qatorda savol, 4 variant va to‘g‘ri javob bo‘lishi kerak.');return {q:parts[0],options:parts.slice(1,5),answer:parts[5],category:'Umumiy',explanation:parts[6]||'',points:100};});
-        if(rows.length&&/^(savol|question)$/i.test(rows[0].q))rows.shift();
-      }else throw Error('Faqat JSON, CSV va TXT qo‘llab-quvvatlanadi.');
-      const normalized=rows.map(q=>{const opts=q.options||[q.A,q.B,q.C,q.D];let answer=q.answer;if(typeof answer==='string'){const v=answer.trim();answer=/^[A-D]$/i.test(v)?v.toUpperCase().charCodeAt(0)-65:opts.indexOf(v);}return {q:String(q.q||q.question||'').trim(),options:opts,answer,category:String(q.category||'Umumiy'),explanation:String(q.explanation||''),points:Number(q.points)||100};});
-      if(!normalized.length||normalized.length>100||normalized.some(q=>!q.q||!Array.isArray(q.options)||q.options.length!==4||q.options.some(v=>typeof v!=='string'||!v.trim())||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))throw Error('Savollar formati noto‘g‘ri yoki 100 tadan ko‘p.');
-      questions=normalized;el('manual-mode').value='classic_test';render();notice(normalized.length+' ta savol fayldan yuklandi. O‘yin turini tanlab boshlang.');
-    }catch(err){notice('Fayl xatosi: '+err.message,true);}finally{e.target.value='';}
-  });
-
+   try{
+     const saved=JSON.parse(localStorage.getItem(KEY)||'{}');
+     if(saved.questions?.length)questions=ArenaImport.normalize(saved).questions;
+     el('manual-topic').value=saved.topic||'';
+     render();
+   }catch{notice('Saqlangan savollarni ochib bo‘lmadi. Faylni qayta tanlang.',true);}
+   toggle.addEventListener('click',()=>{
+     if(!el('sec-manual').hidden&&toggle.classList.contains('active')){
+       el('sec-manual').hidden=true;
+       toggle.setAttribute('aria-expanded','false');
+       toggle.classList.remove("active");
+       renderLiveArena();
+       return;
+     }
+     showEditor('classic_test',true);
+     el('sec-manual').scrollIntoView({block:'start'});
+   });
+   el("arena-upload").addEventListener("click",()=>el("manual-import").click());
+   for(const id of ["manual-source-file","manual-import"]){
+     el(id).addEventListener("change",readFile);
+   }
+   el("live-mode-pills").addEventListener("arena-mode",e=>showEditor(e.detail));
   el('manual-demo').addEventListener('click',()=>{
     const demo={"topic":"Jeo Quiz — 20 ta namunaviy savol","questions":[{"q":"Talab qonuniga ko‘ra narx oshsa, boshqa sharoitlar o‘zgarmaganda talab miqdori qanday o‘zgaradi?","options":["Oshadi","Kamayadi","O‘zgarmaydi","Har doim nol bo‘ladi"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"Inflyatsiya nima?","options":["Narxlar umumiy darajasining oshishi","Ishsizlikning kamayishi","Eksportning ortishi","Soliqning bekor qilinishi"],"answer":0,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"YAIM nimani o‘lchaydi?","options":["Faqat davlat daromadini","Mamlakatda ma’lum davrda ishlab chiqarilgan yakuniy tovar va xizmatlar qiymatini","Faqat importni","Faqat bank depozitlarini"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"Muqobil xarajat deganda nima tushuniladi?","options":["Tanlangan variantning narxi","Voz kechilgan eng yaxshi alternativaning qiymati","Faqat transport xarajati","Doimiy xarajat"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"Monopoliya bozorining asosiy belgisi qaysi?","options":["Ko‘plab teng sotuvchilar","Yagona sotuvchi ustunligi","Narxlar doim nol","Barcha tovarlar bepul"],"answer":1,"category":"Iqtisodiyot","points":100,"explanation":""},{"q":"15 × 8 nechaga teng?","options":["110","115","120","125"],"answer":2,"category":"Matematika","points":100,"explanation":""},{"q":"144 ning kvadrat ildizi nechaga teng?","options":["10","11","12","14"],"answer":2,"category":"Matematika","points":100,"explanation":""},{"q":"25% ning o‘nli ko‘rinishi qaysi?","options":["0.025","0.25","2.5","25"],"answer":1,"category":"Matematika","points":100,"explanation":""},{"q":"Uchburchak ichki burchaklari yig‘indisi nechaga teng?","options":["90°","180°","270°","360°"],"answer":1,"category":"Matematika","points":100,"explanation":""},{"q":"7 ning kvadrati nechaga teng?","options":["14","42","49","56"],"answer":2,"category":"Matematika","points":100,"explanation":""},{"q":"Amir Temur davlatining poytaxti qaysi shahar bo‘lgan?","options":["Buxoro","Samarqand","Toshkent","Xiva"],"answer":1,"category":"Tarix","points":100,"explanation":""},{"q":"Alisher Navoiy qaysi asrda yashagan?","options":["XIII","XIV","XV","XVII"],"answer":2,"category":"Tarix","points":100,"explanation":""},{"q":"O‘zbekiston mustaqilligi qaysi yilda e’lon qilingan?","options":["1989","1990","1991","1992"],"answer":2,"category":"Tarix","points":100,"explanation":""},{"q":"Mirzo Ulug‘bek qaysi fan bilan mashhur?","options":["Astronomiya","Biologiya","Kimyo","Geologiya"],"answer":0,"category":"Tarix","points":100,"explanation":""},{"q":"Buyuk Ipak yo‘li asosan nimaga xizmat qilgan?","options":["Faqat harbiy yurishlarga","Savdo va madaniy aloqalarga","Faqat sportga","Faqat dengiz sayohatiga"],"answer":1,"category":"Tarix","points":100,"explanation":""},{"q":"Quyosh sistemasidagi eng katta sayyora qaysi?","options":["Yer","Mars","Yupiter","Venera"],"answer":2,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"Bir bayt necha bitdan iborat?","options":["4","8","16","32"],"answer":1,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"Suvning kimyoviy formulasi qaysi?","options":["CO2","O2","H2O","NaCl"],"answer":2,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"HTML asosan nima uchun ishlatiladi?","options":["Veb-sahifa tuzilmasini yaratish","Rasmni chop etish","Elektr toki o‘lchash","Kompyuterni sovutish"],"answer":0,"category":"Umumiy bilim","points":100,"explanation":""},{"q":"Yerning tabiiy yo‘ldoshi nima?","options":["Mars","Oy","Quyosh","Venera"],"answer":1,"category":"Umumiy bilim","points":100,"explanation":""}]};
     questions=demo.questions.map(q=>({q:q.q,options:q.options,answer:q.answer,category:q.category||'Umumiy',explanation:q.explanation||'',points:100}));
-    el('manual-topic').value=demo.topic;el('manual-mode').value='classic_test';render();notice('20 ta namunaviy savol tayyor. Oddiy testni boshlashingiz mumkin.');
+    el('manual-topic').value=demo.topic;render();notice('20 ta namunaviy savol tayyor. Oddiy testni boshlashingiz mumkin.');
   });
   el('manual-topic').addEventListener('input',persist);el('manual-mode').addEventListener('change',persist);
   el('manual-add').addEventListener('click',()=>{const q=el('manual-q').value.trim(),options=['manual-a','manual-b','manual-c','manual-d'].map(x=>el(x).value.trim());if(!q||options.some(x=>!x)){notice('Savol va barcha 4 javob variantini kiriting.',true);return;}if(questions.length>=100){notice('Bitta o‘yinda 100 tagacha savol mumkin.',true);return;}questions.push({q,options,answer:Number(el('manual-answer').value),explanation:el('manual-explanation').value.trim(),category:el('manual-category').value.trim()||'Umumiy',points:Math.max(10,Math.min(10000,Number(el('manual-points').value)||100))});['manual-q','manual-a','manual-b','manual-c','manual-d','manual-explanation'].forEach(x=>el(x).value='');render();notice('Savol qo‘shildi.');});
   el('manual-list').addEventListener('click',e=>{const b=e.target.closest('[data-manual-delete]');if(!b)return;questions.splice(Number(b.dataset.manualDelete),1);render();});
   el('manual-clear').addEventListener('click',()=>{if(confirm('Barcha qo‘lda yozilgan savollar o‘chirilsinmi?')){questions=[];render();notice('Ro‘yxat tozalandi.');}});
-  el('manual-live').addEventListener('click',async()=>{const p=payload();if(!p)return;try{const r=await liveAction({action:'load_quiz_data',room:APP.roomId,mode:p.mode,topic:p.topic,data:p.data});if(!r?.ok){notice(r?.error||'O‘yinni yuklab bo‘lmadi',true);return;}APP.roomState=r.state||APP.roomState;switchTab('live');}catch(e){notice('Server bilan aloqa xatosi: '+e.message,true);}});
+  el('manual-live').addEventListener('click',async()=>{
+    const p=payload();
+    const teams=el('manual-teams').value.split(',').map(n=>n.trim()).filter(Boolean);
+    const seconds=Number(el('manual-seconds').value);
+    if(!p)return;
+    if(!teams.length||new Set(teams.map(n=>n.toLowerCase())).size!==teams.length)return notice("Jamoalar nomlarini kiriting. Nomlar turlicha bo‘lsin.",true);
+    if(!Number.isInteger(seconds)||seconds<1||seconds>120)return notice("Taymer uchun 1–120 soniya kiriting.",true);
+    el('manual-live').disabled=true;
+    try{
+      const res=await liveAction({action:'load_quiz_data',...p,teams,seconds});
+      if(!res.ok)return notice(res.error||"O‘yinni yuklab bo‘lmadi",true);
+      switchTab('live');
+      focusArena();
+    }finally{el('manual-live').disabled=false;}
+  });
   el('manual-solo').addEventListener('click',()=>{const p=payload();if(!p)return;switchTab('solo');startSoloGame({topic:p.topic,format:p.mode==='jeopardy'||p.mode==='auction'?'jeopardy':'classic_test',difficulty:'orta',payload:p.data});});
   el('manual-save').addEventListener('click',async()=>{const p=payload();if(!p)return;if(!APP.currentUser){notice('Kutubxonaga saqlash uchun tizimga kiring.',true);openAuthModal('login');return;}try{const r=await apiPost('/api/library/save',{item_type:'quiz',mode:p.mode,title:p.topic,topic:p.topic,difficulty:'orta',language:'uz',payload:p.data});notice(r.ok?'Viktorina kutubxonaga saqlandi!':r.error||'Saqlash xatosi',!r.ok);if(r.ok){APP.dashboard=r.dashboard||APP.dashboard;renderDashboard();}}catch(e){notice(e.message,true);}});
   el('manual-export').addEventListener('click',()=>{const p=payload();if(!p)return;const blob=new Blob([JSON.stringify({format:'jeo-manual-v1',...p},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='jeo-quiz-manual.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-  el('manual-import').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>1024*1024)throw Error('Fayl 1 MB dan katta');const d=JSON.parse(await f.text());if(!d.data||typeof d.data!=='object')throw Error('Noto‘g‘ri JSON formati');let imported=[];if(Array.isArray(d.data.questions))imported=d.data.questions.map(q=>({...q,category:'Umumiy'}));else if(Array.isArray(d.data.categories))imported=d.data.categories.flatMap(c=>(c.questions||[]).map(q=>({...q,category:c.title||'Umumiy',answer:typeof q.answer==='number'?q.answer:(q.options||[]).indexOf(q.answer)})));if(!imported.length||imported.length>100||imported.some(q=>typeof q.q!=='string'||!Array.isArray(q.options)||q.options.length!==4||!q.options.every(x=>typeof x==='string')||!Number.isInteger(q.answer)||q.answer<0||q.answer>3))throw Error('Savollar formati mos emas');questions=imported;el('manual-topic').value=String(d.topic||'').slice(0,120);el('manual-mode').value='classic_test';render();notice('JSON fayldan savollar yuklandi.');}catch(err){notice('Import xatosi: '+err.message,true);}e.target.value='';});
+
  });
 })();
 

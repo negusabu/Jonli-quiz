@@ -2,3 +2,5 @@
 __pycache__/
 *.pyc
 monitoring.db
+
+/.arena-qa/

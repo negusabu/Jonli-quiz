@@ -1,4 +1,6 @@
 import monitoring
+import arena
+from copy import deepcopy
 import live_v10
 import group_arena
 monitoring.init_db()
@@ -62,7 +64,7 @@ VALID_MODES = [
 ]
 
 ROOMS = {}
-ROOMS_LOCK = threading.Lock()
+ROOMS_LOCK = threading.RLock()
 LAST_TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 
@@ -125,7 +127,8 @@ def create_room_state(room_id: str) -> dict:
             {"name": "4-jamoa", "score": 0},
         ],
         "players": {},
-        "data": build_default_jeopardy(),
+        "data": arena.prepare(build_default_jeopardy(), "jeopardy"),
+        "played": {}, "finished": False, "revision": uuid.uuid4().hex,
         "slides_deck": [],
         "slides_topic": "Yalpi talab va yalpi taklif",
         "slides_template": "auto",
@@ -561,6 +564,8 @@ class QuizHandler(BaseHTTPRequestHandler):
         if path == "/api/bootstrap":
             user = self._current_user()
             uid = user["id"] if user else None
+            with ROOMS_LOCK:
+                snapshot = deepcopy(get_room(room_id))
             return self._send_json({
                 "ok": True,
                 "authenticated": bool(user),
@@ -568,7 +573,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                 "settings": get_settings(),
                 "ai_status": get_ai_status(),
                 "dashboard": get_dashboard_summary(uid),
-                "state": get_room(room_id),
+                "state": snapshot, "server_time": time.time(),
             })
 
         if path == "/api/library":
@@ -742,44 +747,23 @@ class QuizHandler(BaseHTTPRequestHandler):
 
         if path == "/api/action":
             act = body.get("action")
-            if act == "create_room":
-                nid = _new_room_id()
-                st = get_room(nid)
-                return self._send_json({"ok": True, "room_id": nid, "state": st})
-
-            room = get_room(room_id)
             extra_resp = {}
-            if act == "set_mode":
-                m = body.get("mode", "jeopardy")
-                if m in VALID_MODES:
-                    room["mode"] = m
-            elif act == "set_teams":
-                names = [str(n).strip() for n in (body.get("teams") or []) if str(n).strip()]
-                if names:
-                    room["teams"] = [{"name": n, "score": 0} for n in names]
-            elif act == "update_score":
-                idx = int(body.get("team_idx", -1))
-                delta = int(body.get("delta", 0))
-                if 0 <= idx < len(room.get("teams", [])):
-                    room["teams"][idx]["score"] += delta
-            elif act == "select_jeopardy":
-                c_idx = int(body.get("cat_idx", 0))
-                q_idx = int(body.get("q_idx", 0))
-                cats = (room.get("data") or {}).get("categories") or []
-                if 0 <= c_idx < len(cats) and 0 <= q_idx < len(cats[c_idx].get("questions") or []):
-                    cats[c_idx]["questions"][q_idx]["used"] = True
-                    room["active"] = {"cat_idx": c_idx, "q_idx": q_idx, "q_index": 0, "show_answer": False}
-            elif act == "show_answer":
-                room.setdefault("active", {})["show_answer"] = bool(body.get("value", True))
-            elif act == "close_modal":
-                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": room.get("active", {}).get("q_index", 0), "show_answer": False}
-            elif act == "nav_index":
-                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": int(body.get("index", 0)), "show_answer": False}
-            elif act == "load_quiz_data":
-                room["mode"] = body.get("mode", room.get("mode", "jeopardy"))
-                room["topic"] = body.get("topic", room.get("topic", ""))
-                room["data"] = body.get("data") or {}
-                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": 0, "show_answer": False}
+            with ROOMS_LOCK:
+                if act == "create_room":
+                    nid = _new_room_id()
+                    room = deepcopy(get_room(nid))
+                    extra_resp["room_id"] = nid
+                else:
+                    current = get_room(room_id)
+                    if body.get("revision") and body["revision"] != current["revision"]:
+                        return self._send_json({"ok":False,"error":"Xona yangilandi. Qayta tanlang.","state":deepcopy(current)},409)
+                    try:
+                        arena.apply(current,body)
+                    except (ValueError,TypeError) as exc:
+                        return self._send_json({"ok":False,"error":str(exc)},400)
+                    current["revision"] = uuid.uuid4().hex
+                    room = deepcopy(current)
+            if act == "load_quiz_data":
                 user = self._current_user()
                 if user and isinstance(room["data"], dict) and (room["data"].get("questions") or room["data"].get("categories")):
                     saved_item = save_library_item(
@@ -798,7 +782,7 @@ class QuizHandler(BaseHTTPRequestHandler):
                     )
                     extra_resp["library_item"] = saved_item
                     extra_resp["dashboard"] = get_dashboard_summary(user["id"])
-            return self._send_json({"ok": True, "state": room, **extra_resp})
+            return self._send_json({"ok": True, "state": room, "server_time":time.time(), **extra_resp})
 
         if path == "/api/generate_quiz":
             try:
@@ -1051,10 +1035,12 @@ class QuizHandler(BaseHTTPRequestHandler):
                 req_tpl = item.get("template_id") or payload.get("template_id") or "auto"
                 tpl = _apply_room_template(room, room["slides_topic"], req_tpl)
             else:
-                room["mode"] = item.get("mode") or "jeopardy"
-                room["topic"] = item.get("topic") or item.get("title") or ""
-                room["data"] = item.get("payload") or {}
-                room["active"] = {"cat_idx": None, "q_idx": None, "q_index": 0, "show_answer": False}
+                try:
+                    with ROOMS_LOCK:
+                        arena.start(room, item.get("mode") or "jeopardy", item.get("payload"),
+                                    item.get("topic") or item.get("title"))
+                except (ValueError,TypeError) as exc:
+                    return self._send_json({"ok":False,"error":str(exc)},400)
             return self._send_json({"ok": True, "item": item, "state": room, "template": tpl})
 
         if path == "/api/library/delete":

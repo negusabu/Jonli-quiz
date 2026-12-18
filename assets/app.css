@@ -191,3 +191,16 @@ html{scroll-behavior:smooth}body{background:var(--bg);background-image:radial-gr
 .v9-timer.urgent{color:var(--red)}
 .v9-time-field{max-width:310px;margin-top:14px}
 .v9-time-field small{color:var(--text-muted)}
+
+#sec-manual .manual-actions label{flex:1;min-width:145px}
+#sec-manual .manual-actions label:first-child{flex:2}
+#sec-manual .manual-item>div{min-width:0;overflow-wrap:anywhere}
+#sec-manual .manual-item .answer-key{color:#68e7aa;font-weight:700}
+[data-theme=light] #sec-manual .manual-item strong{color:#203546}
+[data-theme=light] #sec-manual .manual-item small{color:#486574}
+[data-theme=light] #sec-manual .manual-item .answer-key{color:#117048}
+#sec-manual #manual-msg.error{color:#de4747;font-weight:700}
+#live-stage [data-clock],#live-modal [data-clock]{font-variant-numeric:tabular-nums;font-weight:800}
+#live-modal .modal-card{max-height:92vh;overflow:auto}
+#live-stage .opt-btn:disabled,#live-modal .opt-btn:disabled{opacity:1}
+#live-stage,#live-teams-grid,#sec-manual{scroll-margin-top:86px}
