@@ -9,7 +9,7 @@ if(new URL(base).hostname!=="127.0.0.1")assert.deepEqual(files,[fixture]);
 const modes=["kahoot","jeopardy","auction","classic_test","manual","bomb","millionaire"];
 const failed=[];
 async function check(b,mode,k){
- const p=await b.newPage({viewport:{width:1920,height:1080},reducedMotion:"reduce"});
+ const p=await b.newPage({...(process.env.MOBILE?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1920,height:1080}}),reducedMotion:"reduce"});
  const errors=[];
  p.setDefaultTimeout(12000);
  p.on("pageerror",e=>errors.push(e.name+" "+e.message.slice(0,65)));

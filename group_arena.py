@@ -22,19 +22,19 @@ def questions(raw):
         q = str(item.get('q') or item.get('question') or '').strip()
         opts = item.get('options')
         a = item.get('answer', item.get('correct_index'))
-        if not q or len(q) > 1000 or not isinstance(opts, list) or len(opts) != 4:
-            raise ValueError(f'{i+1}-savol: savol va 4 ta variant kerak.')
+        if not q or len(q) > 1000 or not isinstance(opts, list) or not 2 <= len(opts) <= 8:
+            raise ValueError(f'{i+1}-savol: savol va 2–8 ta variant kerak.')
         opts = [str(x).strip() for x in opts]
-        if any(not x or len(x)>300 for x in opts) or len({x.casefold() for x in opts})!=4:
+        if any(not x or len(x)>300 for x in opts) or len({x.casefold() for x in opts})!=len(opts):
             raise ValueError(f'{i+1}-savol: variantlar bo‘sh yoki takroriy.')
         if isinstance(a, str):
             a = a.strip()
-            if a.upper() in ('A','B','C','D'): a = ord(a.upper())-65
+            if a.upper() in tuple('ABCDEFGH'): a = ord(a.upper())-65
             elif a in opts: a = opts.index(a)
             elif a.isdigit(): a = int(a)
-        if type(a) is not int or not 0<=a<4:
-            raise ValueError(f'{i+1}-savol: javob A–D yoki 0–3 bo‘lishi kerak.')
-        order = list(range(4)); random.SystemRandom().shuffle(order)
+        if type(a) is not int or not 0<=a<len(opts):
+            raise ValueError(f'{i+1}-savol: javob variantlarga mos emas.')
+        order = list(range(len(opts))); random.SystemRandom().shuffle(order)
         out.append(dict(q=q, options=[opts[j] for j in order], answer=order.index(a)))
     return out
 
@@ -169,7 +169,7 @@ def dispatch(action,b):
         if action=='answer':
             if host or r['phase']!='question': raise ValueError('Javob qabul qilish yopilgan.')
             k=r['round']; choice=b.get('choice')
-            if type(choice) is not int or not 0<=choice<4: raise ValueError('Variant noto‘g‘ri.')
+            if type(choice) is not int or not 0<=choice<len(r['qs'][k]['options']): raise ValueError('Variant noto‘g‘ri.')
             if k not in p['answers']:
                 correct=choice==r['qs'][k]['answer']; pts=round(100+100*max(0,1-(now-r['start'])/r['seconds'])) if correct else 0
                 p['answers'][k]=dict(choice=choice,points=pts,correct=correct); p['score']+=pts; p['correct']+=int(correct)

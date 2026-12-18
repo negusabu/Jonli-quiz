@@ -290,10 +290,10 @@ def _call_compat(fn, **kwargs):
 
 def _new_room_id() -> str:
     for _ in range(50):
-        rid = str(random.randint(1000, 9999))
+        rid = str(random.SystemRandom().randint(10000000, 99999999))
         if rid not in ROOMS:
             return rid
-    return str(int(time.time()) % 10000)
+    return uuid.uuid4().hex[:8]
 
 
 
@@ -440,6 +440,7 @@ class QuizHandler(BaseHTTPRequestHandler):
         body = json.dumps(_patch_outgoing_payload(data), ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         if session_cookie is not None:
             if session_cookie:
@@ -560,6 +561,34 @@ class QuizHandler(BaseHTTPRequestHandler):
         if path == "/api/templates":
             from slide_engine.template_selector import list_templates
             return self._send_json({"ok": True, "templates": list_templates()})
+
+        if path == "/api/room/resolve":
+            # A join attempt must never create a blank replacement for a mistyped code.
+            code = (qs.get("room") or [""])[0]
+            kind = None
+            if re.fullmatch(r"[0-9]{6}", code):
+                with group_arena.LOCK:
+                    group_arena.clean_rooms(time.monotonic())
+                    if code in group_arena.ROOMS:
+                        kind = "group"
+                with live_v10._LOCK:
+                    if not kind and code in live_v10._ROOMS:
+                        kind = "live"
+            with ROOMS_LOCK:
+                if not kind and code in ROOMS:
+                    kind = "arena"
+            return self._send_json({"ok": bool(kind), "kind": kind})
+
+        if path == "/api/arena/state":
+            revision = (qs.get("revision") or [""])[0]
+            with ROOMS_LOCK:
+                room = ROOMS.get(room_id)
+                reply = {"ok": bool(room), "server_time": time.time()}
+                if room and revision != room["revision"]:
+                    fields = ("room_id", "revision", "topic", "mode", "teams", "active",
+                              "data", "played", "finished")
+                    reply["state"] = deepcopy({k: room[k] for k in fields})
+            return self._send_json(reply)
 
         if path == "/api/bootstrap":
             user = self._current_user()

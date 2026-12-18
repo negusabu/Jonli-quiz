@@ -316,13 +316,11 @@ async function bootstrap() {
     loadSlideTemplates().catch(e=>console.warn("Templates",e));
     if (APP.slidesDeck.length) renderSlideWorkspace();
 
-    if (!APP.currentUser) {
-      if (INITIAL_HAS_ROOM_PARAM) {
-        closeAuthModal();
-        switchTab("live");
-      } else {
-        openAuthModal("login");
-      }
+    if (INITIAL_HAS_ROOM_PARAM) {
+      closeAuthModal();
+      switchTab("live");
+    } else if (!APP.currentUser) {
+      openAuthModal("login");
     }
   } catch (e) {
     console.error("Bootstrap xatosi:", e);
@@ -374,6 +372,46 @@ function renderDashboard() {
 
 /* 2. JONLI O'YIN ARENASI */
 let liveBusy = false, clockHandle, serverOffset=0;
+let syncing=false;
+async function syncArena(){
+  if(syncing || liveBusy || document.hidden || APP.activeTab!=="live" || !APP.roomState)return;
+  const room=APP.roomId, revision=APP.roomState.revision;
+  syncing=true;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const query=new URLSearchParams({room,revision});
+    const res=await fetch("/api/arena/state?"+query,{cache:"no-store",signal:controller.signal});
+    if(!res.ok)return;
+    const data=await res.json();
+    if(liveBusy || room!==APP.roomId || APP.activeTab!=="live" || APP.roomState.revision!==revision)return;
+    if(!data.ok){
+      clearInterval(clockHandle);
+      $("live-topic-label").textContent="Xona yopilgan. Yangi kod bilan kiring.";
+      return;
+    }
+    if(data.state){
+      serverOffset=data.server_time*1000-Date.now();
+      APP.roomState={...APP.roomState,...data.state};
+      renderLiveArena();
+    }
+  }catch{/* The next poll retries after a mobile network interruption. */}
+  finally{clearTimeout(timer);syncing=false;}
+}
+setInterval(syncArena,1500);
+document.addEventListener("visibilitychange",syncArena);
+
+async function joinRoom(raw,report){
+  const code=raw.trim().replace(/^#/,"");
+  if(!/^[a-zA-Z0-9]{1,8}$/.test(code))return report("Xona kodini tekshiring.");
+  try{
+    const {kind}=await apiGet("/api/room/resolve?room="+code);
+    if(kind==="group") location.assign("/group.html?code="+code);
+    else if(kind==="live") location.assign("/live.html?code="+code);
+    else if(kind==="arena") location.assign("/?room="+code);
+    else report("Xona topilmadi. Boshlovchidan kodni aniqlang.");
+  }catch{report("Serverga ulanib bo‘lmadi. Qayta urining.");}
+}
 function arenaClock(active){
   clearInterval(clockHandle);
   if(!active?.deadline||active.show_answer||APP.activeTab!=="live")return;
@@ -408,7 +446,7 @@ async function liveAction(payload) {
       APP.dashboard=res.dashboard;
       renderDashboard();
     }
-    if (!res.ok) alert(res.error || "Xona yangilanmadi.");
+    if (!res.ok && !(res.state && payload.action==="timeout")) alert(res.error || "Xona yangilanmadi.");
     return res;
   } catch (err) {
     console.error("Arena",err);
@@ -1603,19 +1641,11 @@ document.addEventListener("DOMContentLoaded", () => {
   $("auth-login-form")?.addEventListener("submit", submitLoginForm);
   $("auth-register-form")?.addEventListener("submit", submitRegisterForm);
   $("btn-auth-student-join")?.addEventListener("click", () => {
-    const code = ($("auth-student-room").value || "").replace(/[^0-9A-Za-z]/g, "").slice(0, 8);
-    if (!code) {
-      showAlert("auth-alert", "Xona kodini kiriting (masalan: 6578).", "error");
-      return;
-    }
-    window.location.href = `/?room=${encodeURIComponent(code)}`;
+    joinRoom($("auth-student-room").value, msg=>showAlert("auth-alert",msg,"error"));
   });
   $("btn-join-room")?.addEventListener("click", () => {
     const code = prompt("Kirish uchun xona kodini kiriting:", APP.roomId);
-    if (code !== null) {
-      const clean = code.replace(/[^0-9A-Za-z]/g, "").slice(0, 8);
-      if (clean) window.location.href = `/?room=${encodeURIComponent(clean)}`;
-    }
+    if(code!==null)joinRoom(code,msg=>alert(msg));
   });
 
   // Library & Settings
@@ -1692,7 +1722,7 @@ if (typeof _origRenderAll === "function" && !_origRenderAll._v5) {
     let r=clean(url.searchParams.get("room"));
     if(!r){
       try{r=clean(localStorage.getItem("jeo_my_room"));}catch{}
-      if(!r||r==="6578")r=String(Math.floor(1000+Math.random()*9000));
+      if(!r||r==="6578")r=String(10000000+crypto.getRandomValues(new Uint32Array(1))[0]%90000000);
     }
     if(url.searchParams.get("room")!==r){
       url.searchParams.set("room",r);
